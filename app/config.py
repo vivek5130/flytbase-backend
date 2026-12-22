@@ -40,9 +40,6 @@ class Settings(BaseSettings):
     gemini_timeout_sec: float = Field(default=30.0, ge=5.0, le=120.0)
     gemini_max_retries: int = Field(default=2, ge=0, le=5)
 
-    # CORS
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
-
     # Upload & video processing guardrails
     max_video_size_mb: int = Field(default=50, ge=1, le=200)
     max_video_duration_sec: int = Field(default=180, ge=5, le=600)
@@ -56,10 +53,6 @@ class Settings(BaseSettings):
     loitering_threshold_sec: int = Field(default=120, ge=15, le=3600)
     repeat_vehicle_min_gap_sec: int = Field(default=180, ge=30, le=86400)
     restricted_zones: str = "restricted_storage,fuel_depot,server_annex"
-
-    @property
-    def cors_origin_list(self) -> List[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def allowed_extensions_set(self) -> set[str]:
