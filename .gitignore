@@ -1,0 +1,29 @@
+# Environment & secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing & tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime scratch files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

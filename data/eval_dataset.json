@@ -1,0 +1,153 @@
+{
+  "dataset_name": "SkySentinel 24-Frame Compound Security Benchmark (v1)",
+  "methodology_note": "Manually labelled 24-frame evaluation dataset spanning day, dusk, and night zones. Predicted detections represent structured prototype/baseline vision-style outputs tested directly through the live context_memory and deterministic alert_engine modules. Deliberately includes 2 imperfect frames (1 missed low-light pedestrian, 1 false-positive shadow classification) and 1 activity mismatch to demonstrate honest error accounting. Live Gemini Vision benchmark metrics require a configured GEMINI_API_KEY and are not fabricated here.",
+  "expected_alerts": [
+    {"rule_id": "REPEAT_VEHICLE", "zone": "main_gate", "note": "Blue pickup seen at 08:15 and again at 08:24 (~9m gap)."},
+    {"rule_id": "LOITERING", "zone": "warehouse_yard", "note": "Person in grey hoodie stays 200s (>120s threshold)."},
+    {"rule_id": "RESTRICTED_ZONE", "zone": "restricted_storage", "note": "Person inside restricted_storage at 22:45."},
+    {"rule_id": "NIGHT_GATE_PERSON", "zone": "main_gate", "note": "Person near main gate at 23:54 under night lighting."}
+  ],
+  "expected_dwell_sec": {
+    "person:grey_hoodie": 200.0
+  },
+  "limitations": [
+    "Small sample size (24 frames) from a single stylized compound layout — not yet validated on diverse real-world CCTV/UAV weather, glare, or occlusion conditions.",
+    "Entity re-identification relies strictly on visual attributes (type/color/model/clothing) without license plate OCR or biometric tracking, so repeated vehicles are reported cautiously as possible matches.",
+    "Dwell-time estimation interpolates between sampled frame timestamps (e.g., 60–70s spacing), creating a sampling quantization error of up to half the inter-frame interval.",
+    "Live Gemini Vision API precision/recall on uploaded real-world drone videos must be re-measured after setting GEMINI_API_KEY in backend/.env."
+  ],
+  "frames": [
+    {
+      "frame_id": "EV-01", "observed_at": "2026-12-22T08:15:00+00:00", "zone": "main_gate", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "pickup_truck", "activity": "entering_gate", "attributes": {"color": "blue", "make_model": "Ford F-150"}}],
+      "predicted_objects": [{"object_type": "pickup_truck", "activity": "entering_gate", "attributes": {"color": "blue", "make_model": "Ford F-150"}, "description": "Blue pickup entering main gate.", "confidence": 0.94}],
+      "note": "Exact daytime match."
+    },
+    {
+      "frame_id": "EV-02", "observed_at": "2026-12-22T08:15:40+00:00", "zone": "driveway", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "pickup_truck", "activity": "driving_through", "attributes": {"color": "blue", "make_model": "Ford F-150"}}],
+      "predicted_objects": [{"object_type": "pickup_truck", "activity": "driving_through", "attributes": {"color": "blue", "make_model": "Ford F-150"}, "description": "Blue pickup on driveway.", "confidence": 0.93}],
+      "note": "Exact daytime match."
+    },
+    {
+      "frame_id": "EV-03", "observed_at": "2026-12-22T08:16:20+00:00", "zone": "garage", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "pickup_truck", "activity": "stopped_briefly", "attributes": {"color": "blue", "make_model": "Ford F-150"}}],
+      "predicted_objects": [{"object_type": "pickup_truck", "activity": "stopped_briefly", "attributes": {"color": "blue", "make_model": "Ford F-150"}, "description": "Blue pickup paused at garage.", "confidence": 0.92}],
+      "note": "Exact daytime match."
+    },
+    {
+      "frame_id": "EV-04", "observed_at": "2026-12-22T08:17:00+00:00", "zone": "parking_lot", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "sedan", "activity": "parked", "attributes": {"color": "silver"}}],
+      "predicted_objects": [{"object_type": "sedan", "activity": "parked", "attributes": {"color": "silver"}, "description": "Silver sedan parked.", "confidence": 0.95}],
+      "note": "Exact match — normal activity."
+    },
+    {
+      "frame_id": "EV-05", "observed_at": "2026-12-22T08:18:10+00:00", "zone": "loading_bay", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "van", "activity": "unloading", "attributes": {"color": "white"}}],
+      "predicted_objects": [{"object_type": "van", "activity": "unloading", "attributes": {"color": "white"}, "description": "White van unloading.", "confidence": 0.96}],
+      "note": "Exact match — normal activity."
+    },
+    {
+      "frame_id": "EV-06", "observed_at": "2026-12-22T08:19:00+00:00", "zone": "loading_bay", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "van", "activity": "parked", "attributes": {"color": "white"}}],
+      "predicted_objects": [{"object_type": "van", "activity": "parked", "attributes": {"color": "white"}, "description": "White van parked.", "confidence": 0.95}],
+      "note": "Exact match."
+    },
+    {
+      "frame_id": "EV-07", "observed_at": "2026-12-22T08:20:15+00:00", "zone": "perimeter", "lighting": "day",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative."
+    },
+    {
+      "frame_id": "EV-08", "observed_at": "2026-12-22T08:24:00+00:00", "zone": "main_gate", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "pickup_truck", "activity": "re-entering_gate", "attributes": {"color": "blue", "make_model": "Ford F-150"}}],
+      "predicted_objects": [{"object_type": "pickup_truck", "activity": "re-entering_gate", "attributes": {"color": "blue", "make_model": "Ford F-150"}, "description": "Similar-looking blue pickup returning.", "confidence": 0.90}],
+      "note": "Triggers REPEAT_VEHICLE (cautious match)."
+    },
+    {
+      "frame_id": "EV-09", "observed_at": "2026-12-22T08:24:45+00:00", "zone": "garage", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "pickup_truck", "activity": "circling", "attributes": {"color": "blue", "make_model": "Ford F-150"}}],
+      "predicted_objects": [{"object_type": "pickup_truck", "activity": "driving_through", "attributes": {"color": "blue", "make_model": "Ford F-150"}, "description": "Blue pickup driving through garage apron.", "confidence": 0.86}],
+      "note": "Object matched; activity verb differed (circling vs driving_through)."
+    },
+    {
+      "frame_id": "EV-10", "observed_at": "2026-12-22T10:00:00+00:00", "zone": "parking_lot", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "sedan", "activity": "parked", "attributes": {"color": "silver"}}],
+      "predicted_objects": [{"object_type": "sedan", "activity": "parked", "attributes": {"color": "silver"}, "description": "Silver sedan parked.", "confidence": 0.94}],
+      "note": "Exact match — normal activity."
+    },
+    {
+      "frame_id": "EV-11", "observed_at": "2026-12-22T12:15:00+00:00", "zone": "driveway", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "person", "activity": "walking", "attributes": {"clothing": "high-vis vest"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "walking", "attributes": {"clothing": "high-vis vest"}, "description": "Maintenance worker crossing driveway.", "confidence": 0.92}],
+      "note": "Exact match — daytime staff movement (no alert)."
+    },
+    {
+      "frame_id": "EV-12", "observed_at": "2026-12-22T14:00:00+00:00", "zone": "north_fence", "lighting": "day",
+      "ground_truth_objects": [],
+      "predicted_objects": [{"object_type": "person", "activity": "standing", "attributes": {"clothing": "dark"}, "description": "Tall fence-post shadow misclassified as person.", "confidence": 0.54}],
+      "note": "Intentional FP: long shadow caused spurious person detection (no rule triggered because daytime & non-restricted)."
+    },
+    {
+      "frame_id": "EV-13", "observed_at": "2026-12-22T16:10:00+00:00", "zone": "warehouse_yard", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "person", "activity": "walking", "attributes": {"clothing": "grey hoodie"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "walking", "attributes": {"clothing": "grey hoodie"}, "description": "Person in grey hoodie entering yard.", "confidence": 0.91}],
+      "note": "Start of loitering sequence (t=0s)."
+    },
+    {
+      "frame_id": "EV-14", "observed_at": "2026-12-22T16:11:00+00:00", "zone": "warehouse_yard", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "person", "activity": "standing", "attributes": {"clothing": "grey hoodie"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "standing", "attributes": {"clothing": "grey hoodie"}, "description": "Person standing by pallets.", "confidence": 0.90}],
+      "note": "t=60s."
+    },
+    {
+      "frame_id": "EV-15", "observed_at": "2026-12-22T16:12:10+00:00", "zone": "warehouse_yard", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "person", "activity": "loitering", "attributes": {"clothing": "grey hoodie"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "loitering", "attributes": {"clothing": "grey hoodie"}, "description": "Person pacing inside yard.", "confidence": 0.89}],
+      "note": "t=130s (crosses 120s LOITERING threshold)."
+    },
+    {
+      "frame_id": "EV-16", "observed_at": "2026-12-22T16:13:20+00:00", "zone": "warehouse_yard", "lighting": "day",
+      "ground_truth_objects": [{"object_type": "person", "activity": "loitering", "attributes": {"clothing": "grey hoodie"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "loitering", "attributes": {"clothing": "grey hoodie"}, "description": "Person remains near shutter door.", "confidence": 0.90}],
+      "note": "t=200s (matches expected dwell 200s)."
+    },
+    {
+      "frame_id": "EV-17", "observed_at": "2026-12-22T18:30:00+00:00", "zone": "perimeter", "lighting": "dusk",
+      "ground_truth_objects": [{"object_type": "person", "activity": "walking", "attributes": {"clothing": "dark jacket"}}],
+      "predicted_objects": [],
+      "note": "Intentional FN: low-contrast pedestrian missed at dusk near fence line."
+    },
+    {
+      "frame_id": "EV-18", "observed_at": "2026-12-22T19:20:00+00:00", "zone": "north_fence", "lighting": "dusk",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative at dusk."
+    },
+    {
+      "frame_id": "EV-19", "observed_at": "2026-12-22T22:30:00+00:00", "zone": "perimeter", "lighting": "night",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative at night."
+    },
+    {
+      "frame_id": "EV-20", "observed_at": "2026-12-22T22:45:00+00:00", "zone": "restricted_storage", "lighting": "night",
+      "ground_truth_objects": [{"object_type": "person", "activity": "entering_restricted_area", "attributes": {"clothing": "dark jacket"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "entering_restricted_area", "attributes": {"clothing": "dark jacket"}, "description": "Person inside restricted storage boundary.", "confidence": 0.85}],
+      "note": "Triggers RESTRICTED_ZONE (critical)."
+    },
+    {
+      "frame_id": "EV-21", "observed_at": "2026-12-22T23:10:00+00:00", "zone": "north_fence", "lighting": "night",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative."
+    },
+    {
+      "frame_id": "EV-22", "observed_at": "2026-12-22T23:48:00+00:00", "zone": "main_gate", "lighting": "night",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative before gate approach."
+    },
+    {
+      "frame_id": "EV-23", "observed_at": "2026-12-22T23:54:00+00:00", "zone": "main_gate", "lighting": "night",
+      "ground_truth_objects": [{"object_type": "person", "activity": "approaching_gate", "attributes": {"clothing": "dark jacket"}}],
+      "predicted_objects": [{"object_type": "person", "activity": "approaching_gate", "attributes": {"clothing": "dark jacket"}, "description": "Person approaching main gate at night.", "confidence": 0.88}],
+      "note": "Triggers NIGHT_GATE_PERSON (high)."
+    },
+    {
+      "frame_id": "EV-24", "observed_at": "2026-12-22T23:56:00+00:00", "zone": "dock", "lighting": "night",
+      "ground_truth_objects": [], "predicted_objects": [], "note": "True negative at dock return."
+    }
+  ]
+}
