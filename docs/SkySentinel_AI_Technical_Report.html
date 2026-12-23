@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>SkySentinel AI — Technical Report</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 10mm 11mm 10mm 11mm;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 8.3pt;
+      line-height: 1.36;
+      background: #ffffff;
+    }
+
+    /* Cover Banner */
+    .cover {
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 58%, #0369a1 100%);
+      color: #f8fafc;
+      padding: 18px 22px 15px;
+      margin-bottom: 11px;
+    }
+    .cover-kicker {
+      font-size: 8pt;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .cover h1 {
+      margin: 0 0 6px;
+      font-size: 24pt;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+    .cover-sub {
+      margin: 0 0 16px;
+      font-size: 11pt;
+      color: #cbd5e1;
+      max-width: 92%;
+    }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      border-top: 1px solid rgba(255,255,255,0.16);
+      padding-top: 12px;
+      font-size: 8pt;
+    }
+    .cover-meta div span {
+      display: block;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-size: 6.8pt;
+      margin-bottom: 2px;
+    }
+    .cover-meta div strong {
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    .cover-links {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 7.5pt;
+      color: #bae6fd;
+    }
+    .cover-links code {
+      background: rgba(255,255,255,0.12);
+      color: #e0f2fe;
+      padding: 1.5px 6px;
+      border-radius: 4px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 7.2pt;
+      white-space: nowrap;
+    }
+
+    /* Headings */
+    h2 {
+      font-size: 11.2pt;
+      color: #0f172a;
+      border-bottom: 2px solid #0284c7;
+      padding-bottom: 2.5px;
+      margin: 11px 0 6px;
+      letter-spacing: -0.01em;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    h2 .num {
+      display: inline-block;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 8.5pt;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 4px;
+      margin-right: 7px;
+      vertical-align: 1px;
+    }
+    h3 {
+      font-size: 10.2pt;
+      color: #0f172a;
+      margin: 12px 0 5px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 7px; color: #334155; }
+    ul, ol { margin: 4px 0 8px 18px; padding: 0; color: #334155; }
+    li { margin-bottom: 3px; }
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.3pt;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 3px;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 8px 0 10px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin: 8px 0 10px;
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 9px;
+      margin: 8px 0 12px;
+    }
+    .card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .card h4 {
+      margin: 0 0 4px;
+      font-size: 9pt;
+      color: #0f172a;
+    }
+    .card p {
+      margin: 0;
+      font-size: 8.4pt;
+      line-height: 1.4;
+      color: #475569;
+    }
+    .kpi {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 11px;
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .kpi .label {
+      font-size: 7.2pt;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      font-weight: 700;
+    }
+    .kpi .val {
+      font-size: 16pt;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.2;
+      margin: 2px 0;
+      font-family: Consolas, "Segoe UI", monospace;
+    }
+    .kpi .val.sky { color: #0284c7; }
+    .kpi .val.green { color: #059669; }
+    .kpi .val.amber { color: #d97706; }
+    .kpi .sub { font-size: 7.4pt; color: #64748b; }
+
+    /* Callouts */
+    .callout {
+      border-left: 3.5px solid #0284c7;
+      background: #f0f9ff;
+      border-radius: 0 7px 7px 0;
+      padding: 9px 12px;
+      margin: 9px 0;
+      font-size: 8.7pt;
+      color: #0c4a6e;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .callout.warn {
+      border-left-color: #d97706;
+      background: #fffbeb;
+      color: #78350f;
+    }
+    .callout.success {
+      border-left-color: #059669;
+      background: #ecfdf5;
+      color: #064e3b;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 5px 0 8px;
+      font-size: 7.6pt;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #f1f5f9;
+      color: #334155;
+      text-align: left;
+      font-weight: 700;
+      font-size: 6.9pt;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4.2px 6.5px;
+      border-bottom: 1.5px solid #cbd5e1;
+    }
+    td {
+      padding: 3.8px 6.5px;
+      border-bottom: 1px solid #e2e8f0;
+      color: #334155;
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: 1px solid #cbd5e1; }
+    .mono { font-family: Consolas, "Courier New", monospace; font-size: 7.9pt; }
+
+    /* Badges */
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .b-crit { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .b-high { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
+    .b-med  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .b-ok   { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .b-sky  { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+
+    /* Diagram frame */
+    .diagram-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      padding: 12px 10px 8px;
+      background: #ffffff;
+      margin: 8px 0 10px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .diagram-caption {
+      font-size: 7.6pt;
+      color: #64748b;
+      text-align: center;
+      margin-top: 5px;
+    }
+
+    /* Footer line */
+    .doc-footer {
+      margin-top: 16px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 7.6pt;
+      color: #64748b;
+    }
+
+    .page-break { page-break-before: always; break-before: page; }
+    .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+  </style>
+</head>
+<body>
+
+  <!-- COVER BANNER -->
+  <div class="cover">
+    <div class="cover-kicker">FlytBase Hiring Assignment &nbsp;•&nbsp; Agentic AI Engineer</div>
+    <h1>SkySentinel AI</h1>
+    <p class="cover-sub">
+      Dual-Mode Drone Security Analyst Agent — combining OpenCV video indexing, Google Gemini Vision perception,
+      cautious cross-frame context memory, configurable deterministic alert rules, and full LLM observability.
+    </p>
+    <div class="cover-meta">
+      <div><span>Author</span><strong>Submitted Prototype Report</strong></div>
+      <div><span>Architecture</span><strong>React + FastAPI + Supabase</strong></div>
+      <div><span>AI Vision &amp; Q&amp;A</span><strong>Gemini 3.5 / 3.1 Flash Lite</strong></div>
+      <div><span>Date</span><strong>December 2026</strong></div>
+    </div>
+    <div class="cover-links">
+      <span>Live App: <code>https://flytbase-frontend-six.vercel.app</code></span>
+      <span>API Health: <code>https://flytbase-backend.vercel.app/api/health</code></span>
+    </div>
+  </div>
+
+  <!-- 1. PROBLEM STATEMENT & OBJECTIVES -->
+  <h2><span class="num">01</span>Problem Statement &amp; Objectives</h2>
+  <p>
+    Docked autonomous drones monitor commercial and industrial properties every day, producing continuous video streams
+    and flight telemetry (GPS position, altitude, heading, battery, timestamps). Manual review of hours of patrol footage
+    is slow, error-prone, and reactive. Property owners need an intelligent security analyst that turns raw video and
+    telemetry into <strong>structured, searchable evidence and immediate, explainable alerts</strong>.
+  </p>
+
+  <div class="grid-3">
+    <div class="card">
+      <h4>Value to Property Owner</h4>
+      <p>Cuts triage time from hours to seconds by surfacing unauthorized night presence, loitering, restricted-zone breaches, and possible repeat vehicles with frame evidence and recommended actions.</p>
+    </div>
+    <div class="card">
+      <h4>Zero Hallucinated Alerts</h4>
+      <p>Separates probabilistic AI perception from security decisions. Gemini describes frames and answers questions; <strong>only deterministic Python rules</strong> can trigger alerts.</p>
+    </div>
+    <div class="card">
+      <h4>Resilient &amp; Auditable</h4>
+      <p>Every alert, entity, and AI call is stored in Supabase PostgreSQL with timestamp citations, provenance labels, token counts, latency traces, and graceful API-free fallbacks.</p>
+    </div>
+  </div>
+
+  <h3>Core Project Objectives</h3>
+  <ul>
+    <li><strong>Dual ingestion modes:</strong> Run predictable <em>Simulated Patrols</em> (zero API keys) and real <em>AI Vision Analysis</em> (preloaded real aerial clip + fresh MP4/MOV uploads) through the exact same downstream pipeline.</li>
+    <li><strong>Frame-by-frame indexing:</strong> Store timestamped frames, synchronized telemetry, and structured detections in PostgreSQL, queryable by keyword, object type, zone, source, time of day, and UTC range.</li>
+    <li><strong>Cross-frame context memory:</strong> Track entity histories, estimated dwell time, and cautious <em>possible repeat visits</em> without falsely claiming identical vehicle identity without a license plate.</li>
+    <li><strong>Configurable deterministic alerting:</strong> Support toggleable built-in rules plus user-defined custom rules (on upload or retroactively on stored patrols with zero API calls).</li>
+    <li><strong>Grounded assistant &amp; observability:</strong> Answer follow-up questions grounded strictly in Supabase records while recording real prompt/output tokens, latency, and model failover traces.</li>
+  </ul>
+
+  <!-- 2. FEATURES & SCOPE -->
+  <h2><span class="num">02</span>Features &amp; Scope</h2>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:24%">Feature Area</th>
+        <th style="width:56%">Implemented Capability</th>
+        <th style="width:20%">API Dependency</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Mode A — Simulated Patrol</strong></td>
+        <td>5 reproducible scenarios (<em>Full 24h Compound</em>, <em>Blue Pickup Repeat</em>, <em>Night Gate Person</em>, <em>Loitering</em>, <em>Normal Daytime Activity</em>) verifying both expected alerts and zero false positives.</td>
+        <td><span class="badge b-ok">None (Offline)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Mode B — Preloaded Vision Demo</strong></td>
+        <td>Real 53.9s aerial parking lot clip (Intel IoT DevKit open-source <code>person-bicycle-car-detection.mp4</code>) hosted on Supabase Storage with 22 real OpenCV-extracted JPEG frames and cached visually verified observations.</td>
+        <td><span class="badge b-ok">0 API Calls</span></td>
+      </tr>
+      <tr>
+        <td><strong>Mode B — Fresh Video Upload</strong></td>
+        <td>Accepts MP4/MOV (max 50 MB, 180s), extracts 5–30 representative frames via OpenCV in an ephemeral temp directory, uploads media to Supabase Storage, runs batched Gemini Vision with Pydantic validation, and caches by SHA-256 hash.</td>
+        <td><span class="badge b-sky">Gemini Vision</span></td>
+      </tr>
+      <tr>
+        <td><strong>Telemetry &amp; Replay</strong></td>
+        <td>Simulated GPS, altitude, speed, heading, and battery synced 1:1 with frame timestamps. Interactive replay player with variable speed, live alert reveals, and a top-down compound <code>Flight Map</code>.</td>
+        <td><span class="badge b-ok">None (Offline)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Timeline &amp; Context Memory</strong></td>
+        <td>Searchable, filterable frame index (text, object, zone, source, Morning/Afternoon/Evening/Night chips, UTC range). Entity memory with cautious match notes, clothing normalization, and dwell-time estimation.</td>
+        <td><span class="badge b-ok">None (Offline)</span></td>
+      </tr>
+      <tr>
+        <td><strong>Alert Center &amp; Custom Rules</strong></td>
+        <td>6 built-in rules (incl. night perimeter person &amp; vehicle theft/departure) + add/remove custom rules (object, zone, day/night, action, keyword, severity). Supports retroactive re-evaluation without re-calling Gemini.</td>
+        <td><span class="badge b-ok">0 API Calls</span></td>
+      </tr>
+      <tr>
+        <td><strong>Unified Ask AI &amp; Event Test</strong></td>
+        <td>Chat workspace with video upload + rule toggles, one-click demo/simulated loaders, concise inline <em>Test an Event</em> rule simulator, timestamp-cited answers, and per-reply <em>Inspect Trace</em> viewer.</td>
+        <td><span class="badge b-sky">Gemini / Fallback</span></td>
+      </tr>
+      <tr>
+        <td><strong>LLM Telemetry &amp; Observability</strong></td>
+        <td>Dedicated dashboard backed by <code>llm_traces</code> table tracking call counts, avg/p95 latency, input/output tokens, model failovers, and exact redacted context/response payloads.</td>
+        <td><span class="badge b-ok">Supabase SQL</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>Explicit Scope Boundaries (Assumptions):</strong> To prioritize reliability and clear evidence over unnecessary complexity, this prototype intentionally excludes vector databases, multi-agent orchestration frameworks, biometric/facial recognition, license-plate OCR, and live MAVLink/RTMP drone connections. Replay and telemetry are clearly labeled as simulated playback.
+  </div>
+
+  <!-- 3. ARCHITECTURE DIAGRAM -->
+  <div class="page-break"></div>
+  <h2><span class="num">03</span>System Architecture</h2>
+  <p>
+    Both processing modes and manual event tests converge into a <strong>single canonical schema</strong>
+    (<code>FrameInput</code> / <code>ObservationInput</code>), guaranteeing identical storage, entity correlation,
+    and deterministic alerting behavior regardless of how observations enter the system.
+  </p>
+
+  <div class="diagram-box">
+    <svg viewBox="0 0 780 340" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+        </marker>
+        <marker id="arrowSky" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7"/>
+        </marker>
+      </defs>
+
+      <!-- Subtle column background bands -->
+      <rect x="10" y="10" width="185" height="320" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="102" y="28" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b" letter-spacing="0.8">INGESTION MODES</text>
+
+      <rect x="215" y="10" width="175" height="320" rx="8" fill="#f0f9ff" stroke="#bae6fd"/>
+      <text x="302" y="28" text-anchor="middle" font-size="9.5" font-weight="700" fill="#0369a1" letter-spacing="0.8">SHARED PIPELINE</text>
+
+      <rect x="410" y="10" width="175" height="320" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="497" y="28" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b" letter-spacing="0.8">STORAGE &amp; MEMORY</text>
+
+      <rect x="605" y="10" width="165" height="320" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="687" y="28" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748b" letter-spacing="0.8">PRESENTATION</text>
+
+      <!-- Ingestion boxes -->
+      <rect x="24" y="46" width="157" height="54" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+      <text x="102" y="67" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Mode A: Simulated</text>
+      <text x="102" y="83" text-anchor="middle" font-size="8.6" fill="#64748b">5 deterministic scenarios</text>
+      <text x="102" y="94" text-anchor="middle" font-size="7.8" fill="#059669" font-weight="600">0 API keys required</text>
+
+      <rect x="24" y="114" width="157" height="56" rx="7" fill="#ffffff" stroke="#0ea5e9" stroke-width="1.2"/>
+      <text x="102" y="135" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Mode B: Cached Demo</text>
+      <text x="102" y="150" text-anchor="middle" font-size="8.6" fill="#64748b">22 real OpenCV JPEG frames</text>
+      <text x="102" y="162" text-anchor="middle" font-size="7.8" fill="#0284c7" font-weight="600">Supabase Storage CDN</text>
+
+      <rect x="24" y="184" width="157" height="68" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.3"/>
+      <text x="102" y="204" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Mode B: Live Upload</text>
+      <text x="102" y="219" text-anchor="middle" font-size="8.5" fill="#64748b">MP4/MOV → OpenCV frames</text>
+      <text x="102" y="231" text-anchor="middle" font-size="8.5" fill="#64748b">→ Gemini Vision (failover)</text>
+      <text x="102" y="244" text-anchor="middle" font-size="7.6" fill="#0369a1" font-weight="600">Pydantic JSON + SHA-256 cache</text>
+
+      <rect x="24" y="266" width="157" height="48" rx="7" fill="#ffffff" stroke="#a78bfa" stroke-width="1.2"/>
+      <text x="102" y="286" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0f172a">Manual Event Test</text>
+      <text x="102" y="301" text-anchor="middle" font-size="8.5" fill="#64748b">Ask AI → Test an Event</text>
+
+      <!-- Shared pipeline boxes -->
+      <rect x="229" y="52" width="147" height="52" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.4"/>
+      <text x="302" y="74" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f172a">Canonical Schema</text>
+      <text x="302" y="89" text-anchor="middle" font-size="8.3" fill="#475569">FrameInput + ObservationInput</text>
+
+      <rect x="229" y="122" width="147" height="52" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.2"/>
+      <text x="302" y="143" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f172a">Telemetry Sync</text>
+      <text x="302" y="158" text-anchor="middle" font-size="8.3" fill="#475569">Lat, lon, alt, speed, battery</text>
+
+      <rect x="229" y="192" width="147" height="54" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.2"/>
+      <text x="302" y="213" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f172a">Context Memory</text>
+      <text x="302" y="228" text-anchor="middle" font-size="8.2" fill="#475569">Cautious entity matching</text>
+      <text x="302" y="239" text-anchor="middle" font-size="8" fill="#64748b">dwell time • repeat visits</text>
+
+      <rect x="229" y="262" width="147" height="54" rx="7" fill="#fef2f2" stroke="#dc2626" stroke-width="1.3"/>
+      <text x="302" y="283" text-anchor="middle" font-size="10.2" font-weight="700" fill="#991b1b">Alert Rule Engine</text>
+      <text x="302" y="298" text-anchor="middle" font-size="8.1" fill="#7f1d1d">6 built-in + custom rules</text>
+      <text x="302" y="309" text-anchor="middle" font-size="7.6" fill="#b91c1c" font-weight="600">Deterministic only (no LLM)</text>
+
+      <!-- Storage boxes -->
+      <rect x="424" y="48" width="147" height="114" rx="7" fill="#ffffff" stroke="#059669" stroke-width="1.3"/>
+      <text x="497" y="68" text-anchor="middle" font-size="10.4" font-weight="700" fill="#065f46">Supabase PostgreSQL</text>
+      <text x="497" y="85" text-anchor="middle" font-size="8.1" fill="#334155">patrols • frames • telemetry</text>
+      <text x="497" y="99" text-anchor="middle" font-size="8.1" fill="#334155">detections • entities</text>
+      <text x="497" y="113" text-anchor="middle" font-size="8.1" fill="#334155">entity_observations • alerts</text>
+      <text x="497" y="131" text-anchor="middle" font-size="8.2" font-weight="700" fill="#0284c7">+ llm_traces (observability)</text>
+      <text x="497" y="149" text-anchor="middle" font-size="7.5" fill="#64748b">PgBouncer pooler (port 6543)</text>
+
+      <rect x="424" y="178" width="147" height="58" rx="7" fill="#ffffff" stroke="#0ea5e9" stroke-width="1.2"/>
+      <text x="497" y="199" text-anchor="middle" font-size="10.2" font-weight="700" fill="#0f172a">Supabase Storage</text>
+      <text x="497" y="214" text-anchor="middle" font-size="8.2" fill="#475569">Bucket: skysentinel-media</text>
+      <text x="497" y="226" text-anchor="middle" font-size="7.8" fill="#64748b">MP4/MOV + extracted JPEGs</text>
+
+      <rect x="424" y="252" width="147" height="62" rx="7" fill="#ffffff" stroke="#6366f1" stroke-width="1.2"/>
+      <text x="497" y="273" text-anchor="middle" font-size="10.2" font-weight="700" fill="#3730a3">Grounded Q&amp;A Layer</text>
+      <text x="497" y="288" text-anchor="middle" font-size="8.2" fill="#475569">Gemini 3.5 Flash Lite</text>
+      <text x="497" y="301" text-anchor="middle" font-size="7.8" fill="#64748b">or local SQL fallback</text>
+
+      <!-- Presentation boxes -->
+      <rect x="618" y="48" width="139" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+      <text x="687" y="68" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Dashboard</text>
+      <text x="687" y="83" text-anchor="middle" font-size="8.1" fill="#64748b">Charts • Watch Replay</text>
+      <text x="687" y="95" text-anchor="middle" font-size="8.1" fill="#64748b">Flight Map • Timeline</text>
+
+      <rect x="618" y="120" width="139" height="58" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+      <text x="687" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Alerts &amp; Objects</text>
+      <text x="687" y="155" text-anchor="middle" font-size="8.1" fill="#64748b">Rule Toggles • Custom Rules</text>
+      <text x="687" y="167" text-anchor="middle" font-size="8.1" fill="#64748b">Entities • Accuracy</text>
+
+      <rect x="618" y="192" width="139" height="56" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.2"/>
+      <text x="687" y="212" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">Ask AI Workspace</text>
+      <text x="687" y="227" text-anchor="middle" font-size="8.1" fill="#64748b">Chat • Upload • Event Test</text>
+      <text x="687" y="239" text-anchor="middle" font-size="7.8" fill="#0284c7">Inline trace inspector</text>
+
+      <rect x="618" y="262" width="139" height="52" rx="7" fill="#ffffff" stroke="#6366f1" stroke-width="1.2"/>
+      <text x="687" y="282" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">LLM Telemetry</text>
+      <text x="687" y="297" text-anchor="middle" font-size="8.1" fill="#64748b">Tokens • p95 Latency • Logs</text>
+
+      <!-- Arrows: Ingestion -> Canonical -->
+      <path d="M 181 73 L 227 73" stroke="#475569" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+      <path d="M 181 142 L 204 142 L 204 82 L 227 82" stroke="#0284c7" stroke-width="1.3" fill="none" marker-end="url(#arrowSky)"/>
+      <path d="M 181 218 L 209 218 L 209 90 L 227 90" stroke="#0284c7" stroke-width="1.3" fill="none" marker-end="url(#arrowSky)"/>
+      <path d="M 181 290 L 213 290 L 213 96 L 227 96" stroke="#7c3aed" stroke-width="1.2" fill="none" marker-end="url(#arrow)"/>
+
+      <!-- Pipeline vertical flow -->
+      <path d="M 302 104 L 302 120" stroke="#0284c7" stroke-width="1.4" fill="none" marker-end="url(#arrowSky)"/>
+      <path d="M 302 174 L 302 190" stroke="#0284c7" stroke-width="1.4" fill="none" marker-end="url(#arrowSky)"/>
+      <path d="M 302 246 L 302 260" stroke="#dc2626" stroke-width="1.4" fill="none" marker-end="url(#arrow)"/>
+
+      <!-- Pipeline -> Storage (cleanly routed outside box borders) -->
+      <path d="M 376 148 L 398 148 L 398 104 L 422 104" stroke="#059669" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+      <path d="M 376 288 L 404 288 L 404 126 L 422 126" stroke="#059669" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+      <path d="M 497 162 L 497 176" stroke="#0ea5e9" stroke-width="1.2" fill="none" stroke-dasharray="3 2"/>
+      <path d="M 555 162 L 555 170 L 579 170 L 579 283 L 573 283" stroke="#6366f1" stroke-width="1.2" fill="none" marker-end="url(#arrow)"/>
+
+      <!-- Storage -> Presentation -->
+      <path d="M 571 78 L 616 78" stroke="#475569" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+      <path d="M 571 140 L 594 140 L 594 148 L 616 148" stroke="#475569" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+      <path d="M 571 272 L 590 272 L 590 220 L 616 220" stroke="#0284c7" stroke-width="1.3" fill="none" marker-end="url(#arrowSky)"/>
+      <path d="M 571 152 L 599 152 L 599 288 L 616 288" stroke="#6366f1" stroke-width="1.3" fill="none" marker-end="url(#arrow)"/>
+    </svg>
+    <div class="diagram-caption">Figure 1 — SkySentinel AI end-to-end architecture showing dual-mode ingestion converging into a shared deterministic pipeline and Supabase persistence.</div>
+  </div>
+
+  <h3>Database Schema (Supabase PostgreSQL — 8 Tables)</h3>
+  <p>
+    Normalized relational design with foreign keys, check constraints, composite indexes, and idempotent <code>UNIQUE</code> dedupe keys so retries never duplicate records:
+    <code>patrols</code> (includes <code>video_sha256</code> cache key), <code>frames</code>, <code>telemetry</code> (1:1 per frame),
+    <code>detections</code>, <code>entities</code>, <code>entity_observations</code>, <code>alerts</code>, and <code>llm_traces</code> (observability telemetry).
+  </p>
+
+  <!-- 4. TECHNOLOGY STACK -->
+  <h2><span class="num">04</span>Technology Stack &amp; Design Rationale</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:18%">Layer</th>
+        <th style="width:28%">Technology Chosen</th>
+        <th style="width:54%">Why This Choice (vs. Alternatives)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Frontend</strong></td>
+        <td>React 18, TypeScript, Vite, Tailwind CSS, Recharts</td>
+        <td>Fast, responsive light-first UI with strong typing matching backend Pydantic models. Recharts powers interactive activity, object-mix, benchmark, and LLM token/latency visualizations.</td>
+      </tr>
+      <tr>
+        <td><strong>Backend API</strong></td>
+        <td>Python 3.13, FastAPI, Pydantic v2, Structured JSON Logs</td>
+        <td>Strict request/response &amp; VLM JSON validation, async multipart video uploads, correlation IDs (<code>X-Correlation-ID</code>), secret redaction, and clean centralized error envelopes.</td>
+      </tr>
+      <tr>
+        <td><strong>Database &amp; Media</strong></td>
+        <td>Supabase PostgreSQL (<code>psycopg</code> v3) + Storage</td>
+        <td>Managed relational store with JSONB, FKs, and indexes — avoids unnecessary vector-DB overhead for structured patrol indexing. Public bucket <code>skysentinel-media</code> stores videos &amp; extracted JPEGs durably.</td>
+      </tr>
+      <tr>
+        <td><strong>Video Processing</strong></td>
+        <td>OpenCV (<code>opencv-python-headless</code>)</td>
+        <td>Lightweight container/FPS/duration validation, evenly spaced frame sampling (5–30 frames), JPEG resizing inside an OS <code>tempfile.TemporaryDirectory()</code> (zero persistent local disk fallback).</td>
+      </tr>
+      <tr>
+        <td><strong>Vision &amp; Assistant</strong></td>
+        <td>Google Gemini (<code>google-genai</code>)<br/><code>gemini-3.5-flash-lite</code></td>
+        <td>Fast multimodal structured JSON extraction with automatic model failover (<code>3.5-flash-lite → 3.1-flash-lite → 3-flash-preview</code>) plus grounded Q&amp;A and transparent local SQL fallback.</td>
+      </tr>
+      <tr>
+        <td><strong>Alerting</strong></td>
+        <td>Deterministic Python Rule Engine</td>
+        <td>Fully explainable, unit-testable security decisions with configurable toggles and custom rules — eliminates LLM false alarms and hallucinated alerts.</td>
+      </tr>
+      <tr>
+        <td><strong>Deployment</strong></td>
+        <td>Vercel (Frontend + Backend) &amp; Docker / Render Blueprint</td>
+        <td>Live HTTPS demo on Vercel with <code>Dockerfile</code> + <code>render.yaml</code> ready for heavy/large-upload container hosting without code changes.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- 5. PROCESSING WORKFLOW -->
+  <h2><span class="num">05</span>End-to-End Processing Workflow</h2>
+  <div class="diagram-box">
+    <svg viewBox="0 0 780 96" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+      <defs>
+        <marker id="wfArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7"/>
+        </marker>
+      </defs>
+      <g font-size="8.4" text-anchor="middle">
+        <rect x="8" y="18" width="112" height="58" rx="7" fill="#f0f9ff" stroke="#0284c7"/>
+        <text x="64" y="38" font-weight="700" fill="#0f172a">1. Ingest &amp; Check</text>
+        <text x="64" y="52" fill="#475569">MP4/MOV, size, dur</text>
+        <text x="64" y="64" fill="#0369a1" font-size="7.5">SHA-256 cache hit?</text>
+
+        <rect x="138" y="18" width="112" height="58" rx="7" fill="#f8fafc" stroke="#cbd5e1"/>
+        <text x="194" y="38" font-weight="700" fill="#0f172a">2. Frame Extract</text>
+        <text x="194" y="52" fill="#475569">OpenCV (5–30 frms)</text>
+        <text x="194" y="64" fill="#64748b" font-size="7.5">→ Supabase Storage</text>
+
+        <rect x="268" y="18" width="112" height="58" rx="7" fill="#eef2ff" stroke="#6366f1"/>
+        <text x="324" y="38" font-weight="700" fill="#0f172a">3. AI Perception</text>
+        <text x="324" y="52" fill="#475569">Batched Gemini JSON</text>
+        <text x="324" y="64" fill="#4338ca" font-size="7.5">Pydantic + Trace Log</text>
+
+        <rect x="398" y="18" width="112" height="58" rx="7" fill="#f8fafc" stroke="#cbd5e1"/>
+        <text x="454" y="38" font-weight="700" fill="#0f172a">4. Sync &amp; Memory</text>
+        <text x="454" y="52" fill="#475569">Telemetry + entities</text>
+        <text x="454" y="64" fill="#64748b" font-size="7.5">Dwell &amp; repeat check</text>
+
+        <rect x="528" y="18" width="112" height="58" rx="7" fill="#fef2f2" stroke="#dc2626"/>
+        <text x="584" y="38" font-weight="700" fill="#991b1b">5. Rule Engine</text>
+        <text x="584" y="52" fill="#7f1d1d">Built-in + custom</text>
+        <text x="584" y="64" fill="#b91c1c" font-size="7.5">Idempotent alerts</text>
+
+        <rect x="658" y="18" width="112" height="58" rx="7" fill="#ecfdf5" stroke="#059669"/>
+        <text x="714" y="38" font-weight="700" fill="#065f46">6. Ops &amp; Q&amp;A</text>
+        <text x="714" y="52" fill="#065f46">Replay • Charts</text>
+        <text x="714" y="64" fill="#047857" font-size="7.5">Cited Ask AI + Traces</text>
+
+        <line x1="120" y1="47" x2="136" y2="47" stroke="#0284c7" stroke-width="1.5" marker-end="url(#wfArr)"/>
+        <line x1="250" y1="47" x2="266" y2="47" stroke="#0284c7" stroke-width="1.5" marker-end="url(#wfArr)"/>
+        <line x1="380" y1="47" x2="396" y2="47" stroke="#0284c7" stroke-width="1.5" marker-end="url(#wfArr)"/>
+        <line x1="510" y1="47" x2="526" y2="47" stroke="#0284c7" stroke-width="1.5" marker-end="url(#wfArr)"/>
+        <line x1="640" y1="47" x2="656" y2="47" stroke="#0284c7" stroke-width="1.5" marker-end="url(#wfArr)"/>
+      </g>
+    </svg>
+    <div class="diagram-caption">Figure 2 — Six-stage processing workflow from validated video upload (or simulated scenario) to actionable operator insights.</div>
+  </div>
+
+  <!-- 6. AI INTEGRATION & ALERT-GENERATION LOGIC -->
+  <h2><span class="num">06</span>AI Integration, Failover &amp; Alert-Generation Logic</h2>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>Strict Perception-vs-Decision Separation</h4>
+      <p>
+        Gemini Vision extracts <em>factual structured JSON</em> (<code>scene_description</code>, <code>lighting</code>,
+        <code>detected_zone</code>, and per-object type, color, make/model, clothing, activity, confidence). Every response
+        is validated through Pydantic v2 (<code>VisionFrameAnalysis</code>). Gemini <strong>never</strong> creates alerts
+        directly — it only enriches perception, writes grounded summaries, and answers follow-up questions citing stored
+        Supabase timestamps and frame IDs.
+      </p>
+    </div>
+    <div class="card">
+      <h4>Model Failover &amp; Cost/Reliability Guardrails</h4>
+      <p>
+        During live testing, <code>gemini-2.5-flash</code> returned <code>404 NOT_FOUND</code> (deprecated for new keys),
+        and <code>gemini-3.5-flash-lite</code> hit occasional <code>503 Service Unavailable</code> bursts. The service
+        now uses an ordered failover chain: <code>gemini-3.5-flash-lite</code> (2 tries) →
+        <code>gemini-3.1-flash-lite</code> → <code>gemini-3-flash-preview</code>, plus SHA-256 upload caching and an
+        evidence-only local fallback when quota is exhausted.
+      </p>
+    </div>
+  </div>
+
+  <h3>Cautious Context Memory &amp; Attribute Normalization</h3>
+  <ul>
+    <li><strong>Cautious vehicle matching:</strong> Without a verified license plate, repeated vehicles are explicitly marked <code>is_possible_match=True</code> and phrased as <em>"similar-looking / possible repeat visit"</em> rather than claiming confirmed identity. Stationary parked vehicles remaining in the same zone are excluded from false repeat-visit alerts.</li>
+    <li><strong>Clothing normalization:</strong> Real Gemini Vision outputs varied phrasing across frames of the same person (<code>"dark jacket and pants"</code>, <code>"dark jacket and trousers"</code>, <code>"dark jacket or coat"</code>). Normalizing these into <code>"dark jacket"</code> prevents entity fragmentation and preserves accurate dwell-time tracking — with <strong>no facial recognition</strong>.</li>
+  </ul>
+
+  <h3>Built-In Deterministic Rules + Custom Rule Builder</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:27%">Rule ID</th>
+        <th style="width:12%">Severity</th>
+        <th style="width:61%">Trigger Logic (100% Explainable Python)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">NIGHT_GATE_PERSON</td>
+        <td><span class="badge b-high">High</span></td>
+        <td>Person observed in gate zones (<code>main_gate</code>, <code>entry_gate</code>) during night window (22:00–05:00) or under <code>lighting="night"</code>.</td>
+      </tr>
+      <tr>
+        <td class="mono">NIGHT_PERIMETER_PERSON</td>
+        <td><span class="badge b-high">High/Med</span></td>
+        <td>Person observed at night in property zones (<code>driveway</code>, <code>garage</code>, <code>parking_lot</code>, <code>warehouse_yard</code>, <code>perimeter</code>); grouped once per entity.</td>
+      </tr>
+      <tr>
+        <td class="mono">NIGHT_VEHICLE_DEPARTURE</td>
+        <td><span class="badge b-crit">Critical</span></td>
+        <td>Parked vehicle seen in &ge;2 night frames with a person nearby that subsequently disappears from the same zone (possible theft / unauthorized departure).</td>
+      </tr>
+      <tr>
+        <td class="mono">REPEAT_VEHICLE</td>
+        <td><span class="badge b-med">Medium</span></td>
+        <td>Similar-looking moving vehicle reappearing after <code>repeat_vehicle_min_gap_sec</code> (default 180s), excluding stationary parked cars.</td>
+      </tr>
+      <tr>
+        <td class="mono">LOITERING</td>
+        <td><span class="badge b-med">Med/High</span></td>
+        <td>Person remaining in a contiguous same-zone dwell segment for &ge;120s (escalated to <code>high</code> during nighttime).</td>
+      </tr>
+      <tr>
+        <td class="mono">RESTRICTED_ZONE</td>
+        <td><span class="badge b-crit">Crit/High</span></td>
+        <td>Any activity inside configured restricted zones (<code>restricted_storage</code>, <code>fuel_depot</code>, <code>server_annex</code>).</td>
+      </tr>
+      <tr>
+        <td class="mono">CUSTOM:&lt;RULE_ID&gt;</td>
+        <td><span class="badge b-sky">User-Set</span></td>
+        <td>User-defined rules configured on upload or applied retroactively (0 API calls) matching object, zone, day/night, action, and optional keyword.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout success">
+    <strong>Real-World Case Study — Keyless BMW Theft Clip (12 frames, <code>patrol_vis_5d3b354f41a1</code>):</strong>
+    On the first upload, Gemini accurately saw two people in dark clothing around a parked silver BMW at night whose headlights turned on before disappearing — yet <strong>0 alerts fired</strong> because the clip lasted only 57s (&lt;120s loiter rule) and was tagged <code>driveway</code> (not <code>main_gate</code>). Adding <code>NIGHT_PERIMETER_PERSON</code>, <code>NIGHT_VEHICLE_DEPARTURE</code>, and clothing normalization produced <strong>3 exact alerts</strong> when re-evaluated with zero extra API calls:
+    <span class="badge b-high">High</span> <em>Person (Dark Jacket) in Driveway at night (5 frames)</em>,
+    <span class="badge b-high">High</span> <em>Person (Grey Hoodie) in Driveway at night (2 frames)</em>, and
+    <span class="badge b-crit">Critical</span> <em>Possible unauthorized departure: Silver BMW left Driveway at night (VIS-02, VIS-08, VIS-09)</em>.
+  </div>
+
+  <!-- 7. EVALUATION, METRICS & LIMITATIONS -->
+  <div class="page-break"></div>
+  <h2><span class="num">07</span>Evaluation Methodology, Metrics &amp; Limitations</h2>
+  <p>
+    System performance was measured across three layers: (1) a <strong>24-frame manually labelled benchmark</strong>
+    executed directly through <code>context_memory.py</code> and <code>alert_engine.py</code> (with intentional realistic
+    error cases: 1 shadow false positive, 1 missed dusk pedestrian, 1 activity verb mismatch), (2) <strong>live Gemini Vision
+    &amp; Q&amp;A traces</strong> recorded in Supabase <code>llm_traces</code>, and (3) <strong>automated integration tests</strong>
+    (<code>pytest</code>: 7/7 passing against live Supabase PostgreSQL and Storage).
+  </p>
+
+  <div class="grid-4">
+    <div class="kpi">
+      <div class="label">Detection F1</div>
+      <div class="val sky">88.2%</div>
+      <div class="sub">TP 15 • FP 2 • FN 2</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Alert Engine F1</div>
+      <div class="val green">100.0%</div>
+      <div class="sub">TP 4 • FP 0 • FN 0 (after fix)</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Dwell Error</div>
+      <div class="val green">0.0s</div>
+      <div class="sub">200.0s exp vs 200.0s est</div>
+    </div>
+    <div class="kpi">
+      <div class="label">Pytest Suite</div>
+      <div class="val sky">7 / 7</div>
+      <div class="sub">Live DB + Storage + API</div>
+    </div>
+  </div>
+
+  <h3>Iterative Bug Caught by Evaluation (Before vs. After)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28%">Benchmark Metric</th>
+        <th style="width:16%">Initial Run</th>
+        <th style="width:16%">After Fix</th>
+        <th style="width:40%">Root Cause &amp; Engineering Fix</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Object &amp; Activity Detection</td>
+        <td class="mono">88.2% P / R</td>
+        <td class="mono">88.2% P / R</td>
+        <td>Honest baseline containing 1 shadow FP (EV-12), 1 missed dusk pedestrian (EV-17), and 1 verb mismatch (EV-09).</td>
+      </tr>
+      <tr>
+        <td>Alert Precision (<code>REPEAT_VEHICLE</code>)</td>
+        <td class="mono">80.0% (FP=1)</td>
+        <td class="mono"><strong>100.0% (FP=0)</strong></td>
+        <td>A stationary <em>Silver Sedan</em> parked in the same lot at 08:17 and 10:00 triggered a false repeat alert. Fixed by excluding contiguous same-zone <code>parked/unloading/stopped</code> vehicles.</td>
+      </tr>
+      <tr>
+        <td>Alert Recall</td>
+        <td class="mono">100.0% (FN=0)</td>
+        <td class="mono">100.0% (FN=0)</td>
+        <td>All 4 expected scenarios (<code>REPEAT_VEHICLE</code>, <code>LOITERING</code>, <code>RESTRICTED_ZONE</code>, <code>NIGHT_GATE_PERSON</code>) fired cleanly.</td>
+      </tr>
+      <tr>
+        <td>Dwell-Time Accuracy</td>
+        <td class="mono">Err: 0.0s</td>
+        <td class="mono">Err: 0.0s</td>
+        <td><code>person:grey_hoodie</code> (EV-13 to EV-16): 200.0s expected vs. 200.0s estimated (well within ±30s tolerance).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Live LLM Observability Telemetry (Recorded in Supabase <code>llm_traces</code>)</h3>
+  <p>
+    Every Gemini call logs exact <code>usage_metadata</code> token counts and <code>time.perf_counter()</code> latency.
+    Zero-API local fallbacks report 0 LLM tokens honestly.
+  </p>
+  <table>
+    <thead>
+      <tr>
+        <th>Operation</th>
+        <th>Calls</th>
+        <th>Avg Latency</th>
+        <th>Input Tokens</th>
+        <th>Output Tokens</th>
+        <th>Total Tokens</th>
+        <th>Errors</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="mono">vision_frame</td>
+        <td class="mono">17</td>
+        <td class="mono">3,277 ms</td>
+        <td class="mono">21,480</td>
+        <td class="mono">3,165</td>
+        <td class="mono">24,645</td>
+        <td class="mono">2 (503)</td>
+      </tr>
+      <tr>
+        <td class="mono">summary</td>
+        <td class="mono">9</td>
+        <td class="mono">4,609 ms</td>
+        <td class="mono">14,508</td>
+        <td class="mono">573</td>
+        <td class="mono">15,081</td>
+        <td class="mono">0</td>
+      </tr>
+      <tr>
+        <td class="mono">qa</td>
+        <td class="mono">6</td>
+        <td class="mono">2,076 ms</td>
+        <td class="mono">4,259</td>
+        <td class="mono">905</td>
+        <td class="mono">5,164</td>
+        <td class="mono">0</td>
+      </tr>
+      <tr style="font-weight:700;background:#f8fafc;">
+        <td>Total (28 Gemini / 4 Fallback)</td>
+        <td class="mono">32</td>
+        <td class="mono">3,426 ms (p95: 7,369 ms)</td>
+        <td class="mono">40,247</td>
+        <td class="mono">4,643</td>
+        <td class="mono">44,890</td>
+        <td class="mono">2</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Honest Limitations</h3>
+  <ul>
+    <li><strong>Small evaluation sample:</strong> The 24-frame benchmark represents a single stylized compound layout — not yet measured at scale across rain, glare, fog, or heavy occlusion.</li>
+    <li><strong>Single-frame motion ambiguity:</strong> During live spot-checking on <code>demo_patrol.mp4</code>, Gemini accurately identified a white SUV on <code>frame_006.jpg</code> (conf <code>0.98</code>) but labeled it <code>parked</code> instead of <code>driving_through</code> because one static frame lacks velocity cues.</li>
+    <li><strong>Attribute-based re-ID only:</strong> Repeated vehicle matching uses color/type/model heuristics without license-plate OCR or visual embeddings, so alerts remain intentionally cautious.</li>
+    <li><strong>Serverless upload ceiling:</strong> Vercel’s free serverless runtime enforces a 4.5 MB request body limit; larger MP4/MOV clips should be deployed using the included Docker/Render backend blueprint.</li>
+    <li><strong>Simulated telemetry:</strong> GPS/altitude/battery points are synthesized from zone waypoints rather than real MAVLink/DJI flight logs.</li>
+  </ul>
+
+  <!-- 8. FUTURE IMPROVEMENTS, SCALABILITY & AI PROCESS -->
+  <h2><span class="num">08</span>Scalability, Future Improvements &amp; Development Process</h2>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>Scaling From 1 Docked Drone to 100+ Sites</h4>
+      <p>
+        <strong>1. Async queue:</strong> Move video ingestion &amp; OpenCV extraction behind Redis/SQS + worker pods returning <code>202 Accepted</code> with SSE/WebSocket progress.<br/>
+        <strong>2. Motion-gated sampling:</strong> Replace uniform sampling with optical-flow / MOG2 filtering to cut VLM calls by 60–80% on empty perimeter video.<br/>
+        <strong>3. Tiered perception:</strong> Run fast local YOLO/RT-DETR on edge docks; call Gemini Vision only on candidate frames containing people/vehicles.<br/>
+        <strong>4. Partitioning &amp; RBAC:</strong> Partition PostgreSQL by <code>(site_id, month)</code> with Supabase Row-Level Security (RLS) for multi-tenant isolation.
+      </p>
+    </div>
+    <div class="card">
+      <h4>Next Technical Improvements</h4>
+      <p>
+        <strong>1. Multi-frame clip context:</strong> Send 2–3 consecutive frames per Gemini call so moving vs. parked vehicles are distinguished accurately.<br/>
+        <strong>2. Direct-to-Storage presigned URLs:</strong> Upload large videos straight from browser to Supabase Storage to bypass API gateway payload limits.<br/>
+        <strong>3. License-plate OCR &amp; embeddings:</strong> Add optional plate verification and visual re-ID to upgrade cautious vehicle matches safely.<br/>
+        <strong>4. Real flight-log ingestion:</strong> Parse SRT/MAVLink telemetry files alongside video feeds with geospatial zone polygons.
+      </p>
+    </div>
+  </div>
+
+  <h3>AI Tool Usage, Debugging &amp; Key Learnings</h3>
+  <ul>
+    <li><strong>Iterative engineering workflow:</strong> Started by locking the canonical <code>FrameInput</code>/<code>ObservationInput</code> contract and Supabase DDL before building UI components, ensuring both modes share one backend pipeline.</li>
+    <li><strong>Real production bugs caught &amp; resolved:</strong> (1) <em>PgBouncer prepared statements</em> on Supabase port <code>6543</code> → configured <code>prepare_threshold=None</code>. (2) <em>Parked sedan false positive</em> in benchmark → refined repeat-visit logic (80% → 100% alert precision). (3) <em>Deprecated <code>gemini-2.5-flash</code> (404)</em> and <em>transient <code>503</code> overloads</em> → added multi-model failover chain. (4) <em>Real theft video returning 0 alerts</em> → added night perimeter/departure rules, clothing normalization, and dynamic custom rules. (5) <em>Empty <code>enabled_rules=[]</code> falsy bug</em> → caught by automated <code>pytest</code> suite.</li>
+    <li><strong>New tools mastered:</strong> Supabase Transaction Pooler &amp; Storage REST API (migrating all media off ephemeral disk), OpenCV headless video validation/frame extraction, Gemini structured JSON mode with Pydantic v2 validation, Recharts visualizations, and portal-layered accessible tooltips.</li>
+  </ul>
+
+  <div class="callout warn">
+    <strong>Voiceover Walkthrough Guide (5–8 min, ~80% demo / ~20% process):</strong>
+    (1) <em>0:00–0:45</em> Problem &amp; dual-mode architecture → (2) <em>0:45–2:00</em> Overview charts, Simulated Patrol (4 alerts) vs. Normal Activity (0 alerts) → (3) <em>2:00–3:15</em> Real 22-frame demo replay &amp; Flight Map → (4) <em>3:15–4:30</em> Alerts, custom rule toggles &amp; real BMW theft video (3 alerts!) → (5) <em>4:30–5:30</em> Unified Ask AI, Test an Event, inline traces &amp; LLM Telemetry charts → (6) <em>5:30–6:15</em> Accuracy benchmark &amp; limitations → (7) <em>6:15–7:30</em> Process: first prompt, real bugs caught, and 100-drone scaling plan.
+  </div>
+
+  <div class="doc-footer">
+    <span>SkySentinel AI — Dual-Mode Drone Security Analyst</span>
+    <span>FlytBase Agentic AI Engineer Assignment • Technical Report</span>
+  </div>
+
+</body>
+</html>
