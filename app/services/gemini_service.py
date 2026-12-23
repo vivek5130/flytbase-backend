@@ -144,12 +144,27 @@ def _extract_json_block(raw_text: str) -> str:
     return text
 
 
+_FALLBACK_VISION_MODELS = ("gemini-3.1-flash-lite", "gemini-3-flash-preview")
+
+
+def _vision_model_chain(primary: str) -> List[str]:
+    return list(dict.fromkeys([primary, *_FALLBACK_VISION_MODELS]))
+
+
+def _is_transient_server_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if code in (500, 502, 503, 504):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("503", "unavailable", "overloaded", "deadline", "timeout", "internal"))
+
+
 def analyze_single_frame_with_gemini(
     image_path: Path,
     frame_ref: str,
     patrol_id: Optional[str] = None,
 ) -> VisionFrameAnalysis:
-    """Call Gemini Vision API for one extracted frame with controlled retries, tracing, and Pydantic validation."""
+    """Call Gemini Vision API for one extracted frame with model fallback on 503s, tracing, and Pydantic validation."""
     settings = get_settings()
     client = _get_genai_client()
     from google.genai import types
@@ -157,96 +172,107 @@ def analyze_single_frame_with_gemini(
     img_bytes = image_path.read_bytes()
     last_exc: Exception | None = None
     ctx_label = f"Frame {frame_ref} ({len(img_bytes)} bytes JPEG)\n{_VISION_PROMPT}"
+    models = _vision_model_chain(settings.gemini_vision_model)
 
-    for attempt in range(settings.gemini_max_retries + 1):
-        started = time.perf_counter()
-        try:
-            logger.info(
-                "Sending frame to Gemini Vision",
-                extra={"event_data": {"frame_ref": frame_ref, "attempt": attempt + 1, "model": settings.gemini_vision_model}},
-            )
-            response = client.models.generate_content(
-                model=settings.gemini_vision_model,
-                contents=[
-                    types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-                    _VISION_PROMPT,
-                ],
-                config=types.GenerateContentConfig(
-                    temperature=0.1,
-                    response_mime_type="application/json",
-                ),
-            )
-            latency_ms = (time.perf_counter() - started) * 1000
-            inp, out, tot = _extract_usage(response)
-            raw = _extract_json_block(response.text or "")
-            parsed = json.loads(raw)
-            validated = VisionFrameAnalysis.model_validate(parsed)
-            _record_trace(
-                patrol_id=patrol_id,
-                operation="vision_frame",
-                engine="gemini",
-                model=settings.gemini_vision_model,
-                status="ok",
-                latency_ms=latency_ms,
-                input_tokens=inp,
-                output_tokens=out,
-                total_tokens=tot,
-                context_text=ctx_label,
-                response_text=raw,
-            )
-            return validated
-        except (QuotaExhaustedError, APINotConfiguredError):
-            raise
-        except Exception as exc:
-            last_exc = exc
-            latency_ms = (time.perf_counter() - started) * 1000
-            if _is_quota_error(exc):
+    for model_idx, model_name in enumerate(models):
+        # Primary model gets 2 tries; fallback models get 1 try each to stay snappy
+        max_tries = 2 if model_idx == 0 else 1
+        for attempt in range(max_tries):
+            started = time.perf_counter()
+            try:
+                logger.info(
+                    "Sending frame to Gemini Vision",
+                    extra={
+                        "event_data": {
+                            "frame_ref": frame_ref,
+                            "attempt": attempt + 1,
+                            "model": model_name,
+                        }
+                    },
+                )
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=[
+                        types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                        _VISION_PROMPT,
+                    ],
+                    config=types.GenerateContentConfig(
+                        temperature=0.1,
+                        response_mime_type="application/json",
+                    ),
+                )
+                latency_ms = (time.perf_counter() - started) * 1000
+                inp, out, tot = _extract_usage(response)
+                raw = _extract_json_block(response.text or "")
+                parsed = json.loads(raw)
+                validated = VisionFrameAnalysis.model_validate(parsed)
                 _record_trace(
                     patrol_id=patrol_id,
                     operation="vision_frame",
                     engine="gemini",
-                    model=settings.gemini_vision_model,
-                    status="error",
+                    model=model_name,
+                    status="ok",
                     latency_ms=latency_ms,
-                    input_tokens=0,
-                    output_tokens=0,
-                    total_tokens=0,
+                    input_tokens=inp,
+                    output_tokens=out,
+                    total_tokens=tot,
                     context_text=ctx_label,
-                    response_text="",
-                    error_message="Quota or rate limit exceeded (429)",
+                    response_text=raw,
                 )
-                logger.warning("Gemini Vision quota/rate limit hit", extra={"event_data": {"frame_ref": frame_ref}})
-                raise QuotaExhaustedError() from exc
-            if _is_non_retryable_client_error(exc):
-                _record_trace(
-                    patrol_id=patrol_id,
-                    operation="vision_frame",
-                    engine="gemini",
-                    model=settings.gemini_vision_model,
-                    status="error",
-                    latency_ms=latency_ms,
-                    input_tokens=0,
-                    output_tokens=0,
-                    total_tokens=0,
-                    context_text=ctx_label,
-                    response_text="",
-                    error_message=f"{type(exc).__name__}: {str(exc)[:200]}",
-                )
-                logger.error(
-                    "Gemini Vision non-retryable client error",
-                    extra={"event_data": {"frame_ref": frame_ref, "code": getattr(exc, "code", None)}},
-                )
-                break
-            if attempt < settings.gemini_max_retries:
-                backoff = min(4.0, 1.0 * (2 ** attempt))
-                time.sleep(backoff)
-            else:
+                return validated
+            except (QuotaExhaustedError, APINotConfiguredError):
+                raise
+            except Exception as exc:
+                last_exc = exc
+                latency_ms = (time.perf_counter() - started) * 1000
+                if _is_quota_error(exc):
+                    _record_trace(
+                        patrol_id=patrol_id,
+                        operation="vision_frame",
+                        engine="gemini",
+                        model=model_name,
+                        status="error",
+                        latency_ms=latency_ms,
+                        input_tokens=0,
+                        output_tokens=0,
+                        total_tokens=0,
+                        context_text=ctx_label,
+                        response_text="",
+                        error_message="Quota or rate limit exceeded (429)",
+                    )
+                    logger.warning(
+                        "Gemini Vision quota/rate limit hit",
+                        extra={"event_data": {"frame_ref": frame_ref, "model": model_name}},
+                    )
+                    raise QuotaExhaustedError() from exc
+
+                if _is_non_retryable_client_error(exc):
+                    _record_trace(
+                        patrol_id=patrol_id,
+                        operation="vision_frame",
+                        engine="gemini",
+                        model=model_name,
+                        status="error",
+                        latency_ms=latency_ms,
+                        input_tokens=0,
+                        output_tokens=0,
+                        total_tokens=0,
+                        context_text=ctx_label,
+                        response_text="",
+                        error_message=f"{type(exc).__name__}: {str(exc)[:200]}",
+                    )
+                    logger.warning(
+                        "Gemini Vision non-retryable client error on model; trying fallback if available",
+                        extra={"event_data": {"frame_ref": frame_ref, "model": model_name, "code": getattr(exc, "code", None)}},
+                    )
+                    break
+
                 if isinstance(exc, (json.JSONDecodeError, PydanticValidationError)):
                     _record_trace(
                         patrol_id=patrol_id,
                         operation="vision_frame",
                         engine="gemini",
-                        model=settings.gemini_vision_model,
+                        model=model_name,
                         status="fallback",
                         latency_ms=latency_ms,
                         input_tokens=0,
@@ -258,7 +284,7 @@ def analyze_single_frame_with_gemini(
                     )
                     logger.warning(
                         "Gemini Vision returned invalid structured JSON; recording safe fallback object",
-                        extra={"event_data": {"frame_ref": frame_ref}},
+                        extra={"event_data": {"frame_ref": frame_ref, "model": model_name}},
                     )
                     return VisionFrameAnalysis(
                         scene_description="Frame extracted successfully; Gemini output did not match structured schema.",
@@ -267,9 +293,35 @@ def analyze_single_frame_with_gemini(
                         objects=[],
                     )
 
+                _record_trace(
+                    patrol_id=patrol_id,
+                    operation="vision_frame",
+                    engine="gemini",
+                    model=model_name,
+                    status="error",
+                    latency_ms=latency_ms,
+                    input_tokens=0,
+                    output_tokens=0,
+                    total_tokens=0,
+                    context_text=ctx_label,
+                    response_text="",
+                    error_message=f"{type(exc).__name__}: {str(exc)[:200]}",
+                )
+                if _is_transient_server_error(exc):
+                    if attempt + 1 < max_tries:
+                        time.sleep(1.0)
+                        continue
+                    logger.warning(
+                        "Gemini Vision transient server error; failing over to next model",
+                        extra={"event_data": {"frame_ref": frame_ref, "model": model_name}},
+                    )
+                    break
+                if attempt + 1 < max_tries:
+                    time.sleep(1.0)
+
     raise ExternalAPIError(
         f"Gemini Vision analysis failed for {frame_ref}: {type(last_exc).__name__ if last_exc else 'unknown'}",
-        hint="Check API key validity, network connectivity, or use the Preloaded Vision Demo.",
+        hint="Google Gemini returned a temporary 503 overload across models. Please retry in a moment or use the Preloaded Demo Clip.",
     )
 
 
@@ -289,7 +341,7 @@ def analyze_frames_in_batches(
         for img_path, ref in batch:
             results.append(analyze_single_frame_with_gemini(img_path, ref, patrol_id=patrol_id))
         if start + batch_size < len(frame_items):
-            time.sleep(0.4)
+            time.sleep(0.6)
     return results
 
 
