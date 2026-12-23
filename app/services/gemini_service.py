@@ -1,20 +1,24 @@
-"""Gemini Vision & grounded AI Assistant service with retries, rate-limit handling, and safe fallback."""
+"""Gemini Vision & grounded AI Assistant service with retries, tracing, and safe fallback."""
 
 import json
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import ValidationError as PydanticValidationError
 
 from app.config import get_settings
+from app.db.database import get_database
+from app.db.repository import PatrolRepository
 from app.errors import APINotConfiguredError, ExternalAPIError, QuotaExhaustedError
-from app.logging_config import get_logger
+from app.logging_config import correlation_id_var, get_logger, redact_secrets
 from app.schemas.models import (
     AlertOut,
     EntityOut,
     FrameOut,
+    LLMTraceOut,
     VisionFrameAnalysis,
 )
 
@@ -48,6 +52,70 @@ def _is_quota_error(exc: Exception) -> bool:
     return any(tok in msg for tok in ("429", "quota", "rate limit", "resource_exhausted", "resource exhausted"))
 
 
+def _is_non_retryable_client_error(exc: Exception) -> bool:
+    code = getattr(exc, "code", None)
+    if code in (400, 401, 403, 404):
+        return True
+    msg = str(exc).lower()
+    return any(tok in msg for tok in ("404 not_found", "api key not valid", "permission_denied", "invalid_argument"))
+
+
+def _extract_usage(resp: Any) -> Tuple[int, int, int]:
+    """Read real prompt/output/total token counts from google-genai usage_metadata."""
+    usage = getattr(resp, "usage_metadata", None)
+    if not usage:
+        return 0, 0, 0
+    inp = int(getattr(usage, "prompt_token_count", 0) or 0)
+    out = int(getattr(usage, "candidates_token_count", 0) or 0)
+    tot = int(getattr(usage, "total_token_count", 0) or (inp + out))
+    return inp, out, tot
+
+
+def _record_trace(
+    *,
+    patrol_id: Optional[str],
+    operation: str,
+    engine: str,
+    model: str,
+    status: str,
+    latency_ms: float,
+    input_tokens: int,
+    output_tokens: int,
+    total_tokens: int,
+    context_text: str,
+    response_text: str,
+    error_message: Optional[str] = None,
+) -> LLMTraceOut:
+    """Create a trace object and best-effort persist it to Supabase PostgreSQL."""
+    now = datetime.now(timezone.utc)
+    trace_dict = {
+        "id": f"trc_{uuid.uuid4().hex[:14]}",
+        "patrol_id": patrol_id,
+        "operation": operation,
+        "engine": engine,
+        "model": model,
+        "status": status,
+        "latency_ms": round(max(0.0, latency_ms), 1),
+        "input_tokens": max(0, int(input_tokens)),
+        "output_tokens": max(0, int(output_tokens)),
+        "total_tokens": max(0, int(total_tokens)),
+        "context_chars": len(context_text or ""),
+        "context_preview": redact_secrets((context_text or "")[:4000]),
+        "response_preview": redact_secrets((response_text or "")[:3000]),
+        "error_message": redact_secrets(error_message[:400]) if error_message else None,
+        "correlation_id": correlation_id_var.get("-"),
+        "created_at": now,
+    }
+    try:
+        PatrolRepository(get_database()).record_llm_trace(trace_dict)
+    except Exception as exc:
+        logger.warning(
+            "Could not persist LLM trace",
+            extra={"event_data": {"error_type": type(exc).__name__, "operation": operation}},
+        )
+    return LLMTraceOut(**trace_dict)
+
+
 def _get_genai_client():
     settings = get_settings()
     if not settings.gemini_configured:
@@ -76,24 +144,22 @@ def _extract_json_block(raw_text: str) -> str:
     return text
 
 
-def _is_non_retryable_client_error(exc: Exception) -> bool:
-    code = getattr(exc, "code", None)
-    if code in (400, 401, 403, 404):
-        return True
-    msg = str(exc).lower()
-    return any(tok in msg for tok in ("404 not_found", "api key not valid", "permission_denied", "invalid_argument"))
-
-
-def analyze_single_frame_with_gemini(image_path: Path, frame_ref: str) -> VisionFrameAnalysis:
-    """Call Gemini Vision API for one extracted frame with controlled retries and Pydantic validation."""
+def analyze_single_frame_with_gemini(
+    image_path: Path,
+    frame_ref: str,
+    patrol_id: Optional[str] = None,
+) -> VisionFrameAnalysis:
+    """Call Gemini Vision API for one extracted frame with controlled retries, tracing, and Pydantic validation."""
     settings = get_settings()
     client = _get_genai_client()
     from google.genai import types
 
     img_bytes = image_path.read_bytes()
     last_exc: Exception | None = None
+    ctx_label = f"Frame {frame_ref} ({len(img_bytes)} bytes JPEG)\n{_VISION_PROMPT}"
 
     for attempt in range(settings.gemini_max_retries + 1):
+        started = time.perf_counter()
         try:
             logger.info(
                 "Sending frame to Gemini Vision",
@@ -110,17 +176,62 @@ def analyze_single_frame_with_gemini(image_path: Path, frame_ref: str) -> Vision
                     response_mime_type="application/json",
                 ),
             )
+            latency_ms = (time.perf_counter() - started) * 1000
+            inp, out, tot = _extract_usage(response)
             raw = _extract_json_block(response.text or "")
             parsed = json.loads(raw)
-            return VisionFrameAnalysis.model_validate(parsed)
+            validated = VisionFrameAnalysis.model_validate(parsed)
+            _record_trace(
+                patrol_id=patrol_id,
+                operation="vision_frame",
+                engine="gemini",
+                model=settings.gemini_vision_model,
+                status="ok",
+                latency_ms=latency_ms,
+                input_tokens=inp,
+                output_tokens=out,
+                total_tokens=tot,
+                context_text=ctx_label,
+                response_text=raw,
+            )
+            return validated
         except (QuotaExhaustedError, APINotConfiguredError):
             raise
         except Exception as exc:
             last_exc = exc
+            latency_ms = (time.perf_counter() - started) * 1000
             if _is_quota_error(exc):
+                _record_trace(
+                    patrol_id=patrol_id,
+                    operation="vision_frame",
+                    engine="gemini",
+                    model=settings.gemini_vision_model,
+                    status="error",
+                    latency_ms=latency_ms,
+                    input_tokens=0,
+                    output_tokens=0,
+                    total_tokens=0,
+                    context_text=ctx_label,
+                    response_text="",
+                    error_message="Quota or rate limit exceeded (429)",
+                )
                 logger.warning("Gemini Vision quota/rate limit hit", extra={"event_data": {"frame_ref": frame_ref}})
                 raise QuotaExhaustedError() from exc
             if _is_non_retryable_client_error(exc):
+                _record_trace(
+                    patrol_id=patrol_id,
+                    operation="vision_frame",
+                    engine="gemini",
+                    model=settings.gemini_vision_model,
+                    status="error",
+                    latency_ms=latency_ms,
+                    input_tokens=0,
+                    output_tokens=0,
+                    total_tokens=0,
+                    context_text=ctx_label,
+                    response_text="",
+                    error_message=f"{type(exc).__name__}: {str(exc)[:200]}",
+                )
                 logger.error(
                     "Gemini Vision non-retryable client error",
                     extra={"event_data": {"frame_ref": frame_ref, "code": getattr(exc, "code", None)}},
@@ -131,6 +242,20 @@ def analyze_single_frame_with_gemini(image_path: Path, frame_ref: str) -> Vision
                 time.sleep(backoff)
             else:
                 if isinstance(exc, (json.JSONDecodeError, PydanticValidationError)):
+                    _record_trace(
+                        patrol_id=patrol_id,
+                        operation="vision_frame",
+                        engine="gemini",
+                        model=settings.gemini_vision_model,
+                        status="fallback",
+                        latency_ms=latency_ms,
+                        input_tokens=0,
+                        output_tokens=0,
+                        total_tokens=0,
+                        context_text=ctx_label,
+                        response_text="",
+                        error_message="Invalid JSON schema returned by Gemini Vision",
+                    )
                     logger.warning(
                         "Gemini Vision returned invalid structured JSON; recording safe fallback object",
                         extra={"event_data": {"frame_ref": frame_ref}},
@@ -150,6 +275,7 @@ def analyze_single_frame_with_gemini(image_path: Path, frame_ref: str) -> Vision
 
 def analyze_frames_in_batches(
     frame_items: List[Tuple[Path, str]],
+    patrol_id: Optional[str] = None,
 ) -> List[VisionFrameAnalysis]:
     """Process frames in controlled batches with gentle spacing to respect rate limits."""
     settings = get_settings()
@@ -161,8 +287,7 @@ def analyze_frames_in_batches(
     for start in range(0, len(frame_items), batch_size):
         batch = frame_items[start : start + batch_size]
         for img_path, ref in batch:
-            results.append(analyze_single_frame_with_gemini(img_path, ref))
-        # Brief pause between batches when more remain
+            results.append(analyze_single_frame_with_gemini(img_path, ref, patrol_id=patrol_id))
         if start + batch_size < len(frame_items):
             time.sleep(0.4)
     return results
@@ -266,9 +391,7 @@ def _local_grounded_answer(
         return "\n".join(lines), list(dict.fromkeys(citations))
 
     if any(w in q for w in ("night", "dark", "midnight", "gate")):
-        night_frames = [
-            f for f in frames if f.lighting == "night" or "gate" in f.zone.lower()
-        ]
+        night_frames = [f for f in frames if f.lighting == "night" or "gate" in f.zone.lower()]
         if not night_frames:
             return "No nighttime or main-gate observations are recorded in this patrol.", []
         lines = ["Nighttime / main-gate observations from stored records:"]
@@ -291,7 +414,6 @@ def _local_grounded_answer(
             citations.extend(p.frame_refs)
         return "\n".join(lines), list(dict.fromkeys(citations))
 
-    # General objects/overview answer
     obj_counts: Dict[str, int] = {}
     for f in frames:
         for d in f.detections:
@@ -309,32 +431,69 @@ def generate_patrol_summary(
     frames: List[FrameOut],
     entities: List[EntityOut],
     alerts: List[AlertOut],
-) -> Tuple[str, str, str, datetime]:
-    """Return (summary, engine, engine_label, generated_at)."""
+    patrol_id: Optional[str] = None,
+) -> Tuple[str, str, str, datetime, LLMTraceOut]:
+    """Return (summary, engine, engine_label, generated_at, trace)."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
+    digest, _ = _build_evidence_digest(patrol_name, frames, entities, alerts)
+    prompt = (
+        "Write a concise 2-3 sentence executive security summary strictly grounded in the patrol data below. "
+        "Use cautious wording for repeated vehicles ('possible match'). Do not invent facts.\n\n" + digest
+    )
+
     if settings.gemini_configured and frames:
-        digest, _ = _build_evidence_digest(patrol_name, frames, entities, alerts)
+        started = time.perf_counter()
         try:
             client = _get_genai_client()
-            resp = client.models.generate_content(
-                model=settings.gemini_text_model,
-                contents=(
-                    "Write a concise 2-3 sentence executive security summary strictly grounded in the patrol data below. "
-                    "Use cautious wording for repeated vehicles ('possible match'). Do not invent facts.\n\n" + digest
-                ),
-            )
+            resp = client.models.generate_content(model=settings.gemini_text_model, contents=prompt)
+            latency_ms = (time.perf_counter() - started) * 1000
+            inp, out, tot = _extract_usage(resp)
             text = (resp.text or "").strip()
             if text:
-                return text, "gemini", f"Gemini ({settings.gemini_text_model})", now
+                trace = _record_trace(
+                    patrol_id=patrol_id,
+                    operation="summary",
+                    engine="gemini",
+                    model=settings.gemini_text_model,
+                    status="ok",
+                    latency_ms=latency_ms,
+                    input_tokens=inp,
+                    output_tokens=out,
+                    total_tokens=tot,
+                    context_text=prompt,
+                    response_text=text,
+                )
+                return text, "gemini", f"Gemini ({settings.gemini_text_model})", now, trace
         except Exception as exc:
             logger.warning(
                 "Gemini summary generation fell back to grounded local synthesis",
                 extra={"event_data": {"error_type": type(exc).__name__}},
             )
+            fallback_err = f"{type(exc).__name__}: {str(exc)[:180]}"
+        else:
+            fallback_err = "Empty response from Gemini"
+    else:
+        fallback_err = None
 
+    started_local = time.perf_counter()
     summary = _local_grounded_summary(patrol_name, frames, entities, alerts)
-    return summary, "grounded_local_fallback", "Grounded Local Synthesis (No Gemini API Key)", now
+    latency_local = (time.perf_counter() - started_local) * 1000
+    trace = _record_trace(
+        patrol_id=patrol_id,
+        operation="summary",
+        engine="grounded_local_fallback",
+        model="local-deterministic",
+        status="fallback",
+        latency_ms=latency_local,
+        input_tokens=0,
+        output_tokens=0,
+        total_tokens=0,
+        context_text=digest,
+        response_text=summary,
+        error_message=fallback_err,
+    )
+    return summary, "grounded_local_fallback", "Grounded Local Synthesis", now, trace
 
 
 def answer_patrol_question(
@@ -344,37 +503,74 @@ def answer_patrol_question(
     frames: List[FrameOut],
     entities: List[EntityOut],
     alerts: List[AlertOut],
-) -> Tuple[str, List[str], str, str, int]:
-    """Answer operator questions grounded strictly in Supabase patrol records."""
+    patrol_id: Optional[str] = None,
+) -> Tuple[str, List[str], str, str, int, LLMTraceOut]:
+    """Answer operator questions grounded strictly in Supabase patrol records, returning full trace."""
     settings = get_settings()
     digest, evidence_count = _build_evidence_digest(patrol_name, frames, entities, alerts)
+    prompt = (
+        "You are SkySentinel AI Patrol Assistant. Answer the operator's question using ONLY the stored "
+        "Supabase patrol records below. Cite exact timestamps and frame references. If the requested "
+        "information is not present, say so clearly. For similar-looking vehicles without a plate, say "
+        "'possible match' rather than confirming identical identity. Do NOT invent alerts.\n\n"
+        f"STORED RECORDS:\n{digest}\n\nQUESTION: {question}\n\n"
+        "Return JSON: {\"answer\": \"...\", \"citations\": [\"...\"]}"
+    )
 
+    fallback_err: Optional[str] = None
     if settings.gemini_configured and evidence_count > 0:
+        started = time.perf_counter()
         try:
             client = _get_genai_client()
-            prompt = (
-                "You are SkySentinel AI Patrol Assistant. Answer the operator's question using ONLY the stored "
-                "Supabase patrol records below. Cite exact timestamps and frame references. If the requested "
-                "information is not present, say so clearly. For similar-looking vehicles without a plate, say "
-                "'possible match' rather than confirming identical identity. Do NOT invent alerts.\n\n"
-                f"STORED RECORDS:\n{digest}\n\nQUESTION: {question}\n\n"
-                "Return JSON: {\"answer\": \"...\", \"citations\": [\"...\"]}"
-            )
             resp = client.models.generate_content(
                 model=settings.gemini_text_model,
                 contents=prompt,
                 config={"response_mime_type": "application/json", "temperature": 0.1},
             )
-            parsed = json.loads(_extract_json_block(resp.text or ""))
+            latency_ms = (time.perf_counter() - started) * 1000
+            inp, out, tot = _extract_usage(resp)
+            raw_text = _extract_json_block(resp.text or "")
+            parsed = json.loads(raw_text)
             ans = str(parsed.get("answer") or "").strip()
             cits = [str(c) for c in (parsed.get("citations") or [])][:12]
             if ans:
-                return ans, cits, "gemini", f"Gemini ({settings.gemini_text_model})", evidence_count
+                trace = _record_trace(
+                    patrol_id=patrol_id,
+                    operation="qa",
+                    engine="gemini",
+                    model=settings.gemini_text_model,
+                    status="ok",
+                    latency_ms=latency_ms,
+                    input_tokens=inp,
+                    output_tokens=out,
+                    total_tokens=tot,
+                    context_text=prompt,
+                    response_text=raw_text,
+                )
+                return ans, cits, "gemini", f"Gemini ({settings.gemini_text_model})", evidence_count, trace
+            fallback_err = "Empty JSON answer from Gemini"
         except Exception as exc:
             logger.warning(
                 "Gemini Q&A fell back to grounded local synthesis",
                 extra={"event_data": {"error_type": type(exc).__name__}},
             )
+            fallback_err = f"{type(exc).__name__}: {str(exc)[:180]}"
 
+    started_local = time.perf_counter()
     ans, cits = _local_grounded_answer(question, frames, entities, alerts)
-    return ans, cits, "grounded_local_fallback", "Grounded Local Synthesis (Evidence-Only Fallback)", evidence_count
+    latency_local = (time.perf_counter() - started_local) * 1000
+    trace = _record_trace(
+        patrol_id=patrol_id,
+        operation="qa",
+        engine="grounded_local_fallback",
+        model="local-deterministic",
+        status="fallback",
+        latency_ms=latency_local,
+        input_tokens=0,
+        output_tokens=0,
+        total_tokens=0,
+        context_text=f"QUESTION: {question}\n\n{digest}",
+        response_text=ans,
+        error_message=fallback_err,
+    )
+    return ans, cits, "grounded_local_fallback", "Grounded Local Synthesis (Evidence-Only Fallback)", evidence_count, trace

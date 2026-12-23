@@ -32,6 +32,7 @@ from app.schemas.models import (
     FrameInput,
     FrameOut,
     HealthResponse,
+    ObservabilitySummaryOut,
     ObservationInput,
     PatrolDetailOut,
     PatrolOut,
@@ -189,7 +190,7 @@ def load_simulated_patrol(req: SimulatePatrolRequest) -> PatrolDetailOut:
 
     detail = repo.get_patrol_detail(patrol_id)
     assert detail is not None
-    summary, _, label, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts)
+    summary, _, label, _, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts, patrol_id=patrol_id)
     repo.update_patrol_summary(patrol_id, summary, label)
     detail.summary = summary
     detail.summary_source = label
@@ -284,7 +285,7 @@ def load_cached_vision_demo() -> PatrolDetailOut:
 
     detail = repo.get_patrol_detail(patrol_id)
     assert detail is not None
-    summary, _, label, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts)
+    summary, _, label, _, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts, patrol_id=patrol_id)
     repo.update_patrol_summary(patrol_id, summary, label)
     detail.summary = summary
     detail.summary_source = label
@@ -397,7 +398,7 @@ async def upload_and_analyze_video(
 
         try:
             items = [(ef.image_path, f"VIS-{ef.frame_index + 1:02d}") for ef in extracted]
-            analyses = analyze_frames_in_batches(items)
+            analyses = analyze_frames_in_batches(items, patrol_id=patrol_id)
         except Exception:
             repo.upsert_patrol(
                 {
@@ -500,7 +501,7 @@ async def upload_and_analyze_video(
 
     detail = repo.get_patrol_detail(patrol_id)
     assert detail is not None
-    summary, _, label, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts)
+    summary, _, label, _, _ = generate_patrol_summary(detail.name, detail.frames, detail.entities, detail.alerts, patrol_id=patrol_id)
     repo.update_patrol_summary(patrol_id, summary, label)
     detail.summary = summary
     detail.summary_source = label
@@ -747,8 +748,8 @@ def regenerate_summary(patrol_id: str) -> SummaryResponse:
     detail = repo.get_patrol_detail(patrol_id)
     if not detail:
         raise NotFoundError(f"Patrol '{patrol_id}' not found.")
-    summary, engine, label, generated_at = generate_patrol_summary(
-        detail.name, detail.frames, detail.entities, detail.alerts
+    summary, engine, label, generated_at, trace = generate_patrol_summary(
+        detail.name, detail.frames, detail.entities, detail.alerts, patrol_id=patrol_id
     )
     repo.update_patrol_summary(patrol_id, summary, label)
     return SummaryResponse(
@@ -757,6 +758,7 @@ def regenerate_summary(patrol_id: str) -> SummaryResponse:
         engine=engine,  # type: ignore[arg-type]
         engine_label=label,
         generated_at=generated_at,
+        trace=trace,
     )
 
 
@@ -765,12 +767,13 @@ def ask_assistant(patrol_id: str, req: AssistantQuestionRequest) -> AssistantRes
     detail = _repo().get_patrol_detail(patrol_id)
     if not detail:
         raise NotFoundError(f"Patrol '{patrol_id}' not found.")
-    answer, citations, engine, label, evidence_count = answer_patrol_question(
+    answer, citations, engine, label, evidence_count, trace = answer_patrol_question(
         patrol_name=detail.name,
         question=req.question,
         frames=detail.frames,
         entities=detail.entities,
         alerts=detail.alerts,
+        patrol_id=patrol_id,
     )
     return AssistantResponse(
         patrol_id=patrol_id,
@@ -779,7 +782,22 @@ def ask_assistant(patrol_id: str, req: AssistantQuestionRequest) -> AssistantRes
         engine=engine,  # type: ignore[arg-type]
         engine_label=label,
         evidence_count=evidence_count,
+        trace=trace,
     )
+
+
+# ---------------------------------------------------------------------------
+# LLM Observability & Telemetry Endpoint
+# ---------------------------------------------------------------------------
+
+
+@router.get("/observability", response_model=ObservabilitySummaryOut, tags=["observability"])
+def get_llm_observability(
+    limit: int = Query(default=100, ge=1, le=300),
+    patrol_id: Optional[str] = Query(default=None),
+    operation: Optional[str] = Query(default=None),
+) -> ObservabilitySummaryOut:
+    return _repo().get_observability_summary(limit=limit, patrol_id=patrol_id, operation=operation)
 
 
 # ---------------------------------------------------------------------------

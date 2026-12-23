@@ -200,3 +200,12 @@ def test_api_end_to_end_flows():
         ev = client.get("/api/evaluation")
         assert ev.status_code == 200
         assert ev.json()["dataset_size_frames"] == 24
+
+        # Inline trace returned from Q&A + persisted observability endpoint
+        assert ask.json()["trace"] is not None
+        assert ask.json()["trace"]["latency_ms"] >= 0
+        obs = client.get("/api/observability", params={"limit": 20})
+        assert obs.status_code == 200
+        obs_data = obs.json()
+        assert obs_data["total_calls"] >= 1
+        assert len(obs_data["traces"]) >= 1

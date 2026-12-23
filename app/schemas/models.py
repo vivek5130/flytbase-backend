@@ -272,6 +272,49 @@ class CustomEventResponse(BaseModel):
     rule_notes: List[str]
 
 
+class LLMTraceOut(BaseModel):
+    id: str
+    patrol_id: Optional[str] = None
+    operation: Literal["vision_frame", "summary", "qa"]
+    engine: Literal["gemini", "grounded_local_fallback"]
+    model: str
+    status: Literal["ok", "fallback", "error"]
+    latency_ms: float
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    context_chars: int
+    context_preview: str
+    response_preview: str
+    error_message: Optional[str] = None
+    correlation_id: Optional[str] = None
+    created_at: datetime
+
+
+class ObservabilityBreakdownItem(BaseModel):
+    operation: str
+    calls: int
+    avg_latency_ms: float
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+    error_count: int
+
+
+class ObservabilitySummaryOut(BaseModel):
+    total_calls: int
+    gemini_calls: int
+    fallback_calls: int
+    error_calls: int
+    avg_latency_ms: float
+    p95_latency_ms: float
+    total_input_tokens: int
+    total_output_tokens: int
+    total_tokens: int
+    by_operation: List[ObservabilityBreakdownItem] = Field(default_factory=list)
+    traces: List[LLMTraceOut] = Field(default_factory=list)
+
+
 class AssistantQuestionRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=500)
 
@@ -283,6 +326,7 @@ class AssistantResponse(BaseModel):
     engine: Literal["gemini", "grounded_local_fallback"]
     engine_label: str
     evidence_count: int
+    trace: Optional[LLMTraceOut] = None
 
 
 class SummaryResponse(BaseModel):
@@ -291,6 +335,7 @@ class SummaryResponse(BaseModel):
     engine: Literal["gemini", "grounded_local_fallback"]
     engine_label: str
     generated_at: datetime
+    trace: Optional[LLMTraceOut] = None
 
 
 class AlertAckRequest(BaseModel):

@@ -11,6 +11,9 @@ from app.schemas.models import (
     EntityObservationOut,
     EntityOut,
     FrameOut,
+    LLMTraceOut,
+    ObservabilityBreakdownItem,
+    ObservabilitySummaryOut,
     PatrolDetailOut,
     PatrolOut,
     PatrolSummaryStats,
@@ -657,4 +660,125 @@ class PatrolRepository:
             context=_as_dict(r["context"]),
             source_mode=r["source_mode"],
             acknowledged=bool(r["acknowledged"]),
+        )
+
+    # ------------------------------------------------------------------
+    # LLM Observability & Tracing
+    # ------------------------------------------------------------------
+
+    def record_llm_trace(self, trace: Dict[str, Any]) -> None:
+        """Persist an LLM call trace to Supabase PostgreSQL."""
+        with self.db.session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO llm_traces (
+                        id, patrol_id, operation, engine, model, status,
+                        latency_ms, input_tokens, output_tokens, total_tokens,
+                        context_chars, context_preview, response_preview,
+                        error_message, correlation_id, created_at
+                    ) VALUES (
+                        %(id)s, %(patrol_id)s, %(operation)s, %(engine)s, %(model)s, %(status)s,
+                        %(latency_ms)s, %(input_tokens)s, %(output_tokens)s, %(total_tokens)s,
+                        %(context_chars)s, %(context_preview)s, %(response_preview)s,
+                        %(error_message)s, %(correlation_id)s, %(created_at)s
+                    )
+                    ON CONFLICT (id) DO NOTHING
+                    """,
+                    trace,
+                )
+
+    def get_observability_summary(
+        self,
+        *,
+        limit: int = 100,
+        patrol_id: Optional[str] = None,
+        operation: Optional[str] = None,
+    ) -> ObservabilitySummaryOut:
+        conditions: List[str] = []
+        params: List[Any] = []
+        if patrol_id:
+            conditions.append("patrol_id = %s")
+            params.append(patrol_id)
+        if operation:
+            conditions.append("operation = %s")
+            params.append(operation)
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+
+        with self.db.session() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT * FROM llm_traces
+                    {where}
+                    ORDER BY created_at DESC
+                    LIMIT %s
+                    """,
+                    [*params, max(1, min(limit, 300))],
+                )
+                rows = cur.fetchall()
+
+                cur.execute(
+                    f"""
+                    SELECT
+                        COUNT(*) AS total_calls,
+                        COUNT(*) FILTER (WHERE engine = 'gemini') AS gemini_calls,
+                        COUNT(*) FILTER (WHERE status = 'fallback') AS fallback_calls,
+                        COUNT(*) FILTER (WHERE status = 'error') AS error_calls,
+                        COALESCE(AVG(latency_ms), 0) AS avg_latency_ms,
+                        COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms), 0) AS p95_latency_ms,
+                        COALESCE(SUM(input_tokens), 0) AS total_input_tokens,
+                        COALESCE(SUM(output_tokens), 0) AS total_output_tokens,
+                        COALESCE(SUM(total_tokens), 0) AS total_tokens
+                    FROM llm_traces
+                    {where}
+                    """,
+                    params,
+                )
+                agg = cur.fetchone() or {}
+
+                cur.execute(
+                    f"""
+                    SELECT
+                        operation,
+                        COUNT(*) AS calls,
+                        COALESCE(AVG(latency_ms), 0) AS avg_latency_ms,
+                        COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                        COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                        COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                        COUNT(*) FILTER (WHERE status = 'error') AS error_count
+                    FROM llm_traces
+                    {where}
+                    GROUP BY operation
+                    ORDER BY calls DESC
+                    """,
+                    params,
+                )
+                breakdown_rows = cur.fetchall()
+
+        traces = [LLMTraceOut(**r) for r in rows]
+        breakdown = [
+            ObservabilityBreakdownItem(
+                operation=r["operation"],
+                calls=int(r["calls"]),
+                avg_latency_ms=round(float(r["avg_latency_ms"]), 1),
+                input_tokens=int(r["input_tokens"]),
+                output_tokens=int(r["output_tokens"]),
+                total_tokens=int(r["total_tokens"]),
+                error_count=int(r["error_count"]),
+            )
+            for r in breakdown_rows
+        ]
+        return ObservabilitySummaryOut(
+            total_calls=int(agg.get("total_calls") or 0),
+            gemini_calls=int(agg.get("gemini_calls") or 0),
+            fallback_calls=int(agg.get("fallback_calls") or 0),
+            error_calls=int(agg.get("error_calls") or 0),
+            avg_latency_ms=round(float(agg.get("avg_latency_ms") or 0), 1),
+            p95_latency_ms=round(float(agg.get("p95_latency_ms") or 0), 1),
+            total_input_tokens=int(agg.get("total_input_tokens") or 0),
+            total_output_tokens=int(agg.get("total_output_tokens") or 0),
+            total_tokens=int(agg.get("total_tokens") or 0),
+            by_operation=breakdown,
+            traces=traces,
         )

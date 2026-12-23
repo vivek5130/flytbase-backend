@@ -153,3 +153,26 @@ CREATE TABLE IF NOT EXISTS alerts (
 
 CREATE INDEX IF NOT EXISTS idx_alerts_patrol_ts ON alerts(patrol_id, triggered_at ASC);
 CREATE INDEX IF NOT EXISTS idx_alerts_severity ON alerts(patrol_id, severity);
+
+CREATE TABLE IF NOT EXISTS llm_traces (
+    id TEXT PRIMARY KEY,
+    patrol_id TEXT REFERENCES patrols(id) ON DELETE SET NULL,
+    operation TEXT NOT NULL CHECK (operation IN ('vision_frame', 'summary', 'qa')),
+    engine TEXT NOT NULL CHECK (engine IN ('gemini', 'grounded_local_fallback')),
+    model TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('ok', 'fallback', 'error')),
+    latency_ms DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (latency_ms >= 0),
+    input_tokens INTEGER NOT NULL DEFAULT 0 CHECK (input_tokens >= 0),
+    output_tokens INTEGER NOT NULL DEFAULT 0 CHECK (output_tokens >= 0),
+    total_tokens INTEGER NOT NULL DEFAULT 0 CHECK (total_tokens >= 0),
+    context_chars INTEGER NOT NULL DEFAULT 0 CHECK (context_chars >= 0),
+    context_preview TEXT NOT NULL DEFAULT '',
+    response_preview TEXT NOT NULL DEFAULT '',
+    error_message TEXT,
+    correlation_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_llm_traces_created_at ON llm_traces(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_llm_traces_patrol ON llm_traces(patrol_id);
+CREATE INDEX IF NOT EXISTS idx_llm_traces_op ON llm_traces(operation);
