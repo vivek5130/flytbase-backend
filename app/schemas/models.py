@@ -228,14 +228,49 @@ class PatrolDetailOut(PatrolOut):
 # ---------------------------------------------------------------------------
 
 
+class BuiltinRuleMeta(BaseModel):
+    """Metadata describing a built-in deterministic alert rule."""
+
+    id: str
+    name: str
+    description: str
+    default_severity: Severity
+
+
+class CustomRuleSpec(BaseModel):
+    """User-defined deterministic alert rule evaluated alongside built-in rules."""
+
+    id: str = Field(..., min_length=1, max_length=64)
+    name: str = Field(..., min_length=2, max_length=100)
+    object_type: str = Field(default="any", max_length=64)
+    zone: str = Field(default="any", max_length=64)
+    time_scope: Literal["any", "night", "day"] = "any"
+    activity: str = Field(default="any", max_length=64)
+    keyword: Optional[str] = Field(default=None, max_length=80)
+    severity: Severity = "medium"
+    enabled: bool = True
+
+
+DEFAULT_BUILTIN_RULE_IDS = [
+    "NIGHT_GATE_PERSON",
+    "REPEAT_VEHICLE",
+    "LOITERING",
+    "RESTRICTED_ZONE",
+    "NIGHT_PERIMETER_PERSON",
+    "NIGHT_VEHICLE_DEPARTURE",
+]
+
+
 class RuleConfig(BaseModel):
-    """Configurable thresholds for the deterministic alert engine."""
+    """Configurable thresholds, toggles, and custom rules for the deterministic alert engine."""
 
     night_start_hour: int = Field(default=22, ge=0, le=23)
     night_end_hour: int = Field(default=5, ge=0, le=23)
     loitering_threshold_sec: int = Field(default=120, ge=15, le=3600)
     repeat_vehicle_min_gap_sec: int = Field(default=180, ge=30, le=86400)
     restricted_zones: List[str] = Field(default_factory=lambda: ["restricted_storage", "fuel_depot", "server_annex"])
+    enabled_rules: List[str] = Field(default_factory=lambda: list(DEFAULT_BUILTIN_RULE_IDS))
+    custom_rules: List[CustomRuleSpec] = Field(default_factory=list)
 
 
 class SimulatePatrolRequest(BaseModel):

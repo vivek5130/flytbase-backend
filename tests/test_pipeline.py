@@ -209,3 +209,30 @@ def test_api_end_to_end_flows():
         obs_data = obs.json()
         assert obs_data["total_calls"] >= 1
         assert len(obs_data["traces"]) >= 1
+
+        # Custom rule toggle & re-evaluation endpoint (0 Gemini calls)
+        custom_rule_resp = client.post(
+            f"/api/patrols/{sim_data['id']}/rules",
+            json={
+                "enabled_rules": [],
+                "custom_rules": [
+                    {
+                        "id": "blue_pickup_watch",
+                        "name": "Blue Pickup Watch",
+                        "object_type": "pickup_truck",
+                        "zone": "main_gate",
+                        "time_scope": "day",
+                        "activity": "any",
+                        "keyword": "blue",
+                        "severity": "high",
+                        "enabled": True,
+                    }
+                ],
+            },
+        )
+        assert custom_rule_resp.status_code == 200
+        cr_alerts = custom_rule_resp.json()["alerts"]
+        assert len(cr_alerts) == 1
+        assert cr_alerts[0]["rule_id"] == "CUSTOM:BLUE_PICKUP_WATCH"
+        # Restore default rules on composite_full
+        client.post(f"/api/patrols/{sim_data['id']}/rules", json={})

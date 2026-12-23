@@ -262,3 +262,47 @@ def rerun_patrol_context_and_rules(
     )
 
     return new_det_rows, entities, alerts, rule_notes
+
+
+def reevaluate_patrol_rules(
+    *,
+    repo: PatrolRepository,
+    patrol_id: str,
+    rule_config: RuleConfig,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
+    """Re-run entity matching and deterministic rules on stored detections (zero Gemini API calls)."""
+    existing_frames = repo.get_frames_with_children(patrol_id)
+    raw_dets = repo.get_raw_detections_for_patrol(patrol_id)
+    frame_lighting_map: Dict[str, str] = {f.id: f.lighting for f in existing_frames}
+
+    # Recompute signature keys with current normalization so improved matching applies retroactively
+    rekeyed_dets: List[Dict[str, Any]] = []
+    for d in raw_dets:
+        norm_type = normalize_object_type(d["object_type"])
+        sig, _, _ = build_signature_key(norm_type, d.get("attributes") or {})
+        rekeyed_dets.append({**d, "object_type": norm_type, "signature_key": sig})
+
+    entities, entity_observations = build_entity_memory(
+        patrol_id=patrol_id,
+        detections=rekeyed_dets,
+        repeat_vehicle_min_gap_sec=rule_config.repeat_vehicle_min_gap_sec,
+    )
+    alerts, rule_notes = evaluate_rules(
+        patrol_id=patrol_id,
+        detections=rekeyed_dets,
+        entities=entities,
+        frame_lighting_map=frame_lighting_map,
+        config=rule_config,
+    )
+
+    repo.save_pipeline_bundle(
+        patrol_id=patrol_id,
+        frames=[],
+        telemetry=[],
+        detections=[],
+        entities=entities,
+        entity_observations=entity_observations,
+        alerts=alerts,
+        replace_derived=True,
+    )
+    return entities, alerts, rule_notes

@@ -26,6 +26,26 @@ def is_vehicle(object_type: str) -> bool:
     return normalize_object_type(object_type) in VEHICLE_TYPES
 
 
+def normalize_clothing(raw: str) -> str:
+    """Collapse minor VLM phrasing differences so the same person isn't fragmented across entities."""
+    c = (raw or "").strip().lower()
+    if not c:
+        return ""
+    for suffix in (" and pants", " and trousers", " or coat", " and jeans", " and dark pants", " and dark trousers"):
+        if c.endswith(suffix):
+            c = c[: -len(suffix)].strip()
+    if "dark" in c and any(w in c for w in ("jacket", "coat", "hoodie", "top")):
+        return "dark jacket"
+    if "grey" in c or "gray" in c:
+        if "hoodie" in c or "hooded" in c or "sweatshirt" in c:
+            return "grey hoodie"
+    if "hooded sweatshirt" in c:
+        return "grey hoodie"
+    if "high-vis" in c or "high vis" in c or "hi-vis" in c:
+        return "high-vis vest"
+    return c
+
+
 def build_signature_key(object_type: str, attributes: Dict[str, Any]) -> Tuple[str, str, str]:
     """Compute a conservative signature key for grouping similar detections.
 
@@ -35,7 +55,7 @@ def build_signature_key(object_type: str, attributes: Dict[str, Any]) -> Tuple[s
     norm_type = normalize_object_type(object_type)
     color = str(attributes.get("color") or "").strip().lower()
     make_model = str(attributes.get("make_model") or "").strip().lower()
-    clothing = str(attributes.get("clothing") or "").strip().lower()
+    clothing = normalize_clothing(str(attributes.get("clothing") or ""))
     plate = str(attributes.get("license_plate") or "").strip().upper()
     role = str(attributes.get("role_hint") or "").strip().lower()
 

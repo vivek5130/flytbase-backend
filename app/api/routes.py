@@ -36,18 +36,23 @@ from app.schemas.models import (
     ObservationInput,
     PatrolDetailOut,
     PatrolOut,
+    RuleConfig,
     ScenarioInfo,
     SimulatePatrolRequest,
     SummaryResponse,
 )
-from app.services.alert_engine import default_rule_config
+from app.services.alert_engine import BUILTIN_RULES, default_rule_config
 from app.services.evaluation import run_evaluation
 from app.services.gemini_service import (
     analyze_frames_in_batches,
     answer_patrol_question,
     generate_patrol_summary,
 )
-from app.services.pipeline import rerun_patrol_context_and_rules, run_shared_pipeline
+from app.services.pipeline import (
+    reevaluate_patrol_rules,
+    rerun_patrol_context_and_rules,
+    run_shared_pipeline,
+)
 from app.services.sample_data import SCENARIO_CATALOG, build_scenario_frames
 from app.services.video_processor import (
     extract_representative_frames,
@@ -114,6 +119,7 @@ def get_system_limits() -> dict:
         "gemini_vision_model": s.gemini_vision_model,
         "supabase_storage_configured": s.supabase_storage_configured,
         "default_rules": default_rule_config().model_dump(),
+        "available_builtin_rules": [r.model_dump() for r in BUILTIN_RULES],
     }
 
 
@@ -303,10 +309,18 @@ async def upload_and_analyze_video(
     file: UploadFile = File(...),
     target_frames: int = Form(default=24),
     patrol_name: Optional[str] = Form(default=None),
+    rule_config_json: Optional[str] = Form(default=None),
 ) -> PatrolDetailOut:
     settings = get_settings()
     safe_name = _safe_filename(file.filename or "upload.mp4")
     suffix = validate_upload_extension(safe_name)
+
+    parsed_rule_config: Optional[RuleConfig] = None
+    if rule_config_json and rule_config_json.strip():
+        try:
+            parsed_rule_config = RuleConfig.model_validate_json(rule_config_json)
+        except Exception as exc:
+            raise ValidationError(f"Invalid rule configuration JSON: {exc}", code="INVALID_RULE_CONFIG") from exc
 
     if target_frames < 5 or target_frames > settings.max_extracted_frames:
         raise ValidationError(
@@ -346,6 +360,12 @@ async def upload_and_analyze_video(
                 "Returning cached Vision analysis for identical video hash",
                 extra={"event_data": {"patrol_id": cached["id"], "sha256_prefix": meta.sha256[:12]}},
             )
+            if parsed_rule_config is not None:
+                reevaluate_patrol_rules(
+                    repo=repo,
+                    patrol_id=cached["id"],
+                    rule_config=parsed_rule_config,
+                )
             detail = repo.get_patrol_detail(cached["id"])
             if detail:
                 return detail
@@ -470,6 +490,7 @@ async def upload_and_analyze_video(
         repo=repo,
         patrol_id=patrol_id,
         frame_inputs=frame_inputs,
+        rule_config=parsed_rule_config,
         replace_derived=True,
     )
     repo.upsert_patrol(
@@ -542,6 +563,39 @@ def list_entities(patrol_id: str) -> List[EntityOut]:
 @router.get("/patrols/{patrol_id}/alerts", response_model=List[AlertOut], tags=["alerts"])
 def list_alerts(patrol_id: str, severity: Optional[str] = Query(default=None)) -> List[AlertOut]:
     return _repo().get_alerts(patrol_id, severity=severity)
+
+
+@router.post("/patrols/{patrol_id}/rules", response_model=PatrolDetailOut, tags=["alerts"])
+def apply_rules_to_patrol(patrol_id: str, req: RuleConfig) -> PatrolDetailOut:
+    """Re-run deterministic built-in and custom rules on an existing patrol (0 Gemini API calls)."""
+    repo = _repo()
+    existing = repo.get_patrol_detail(patrol_id)
+    if not existing:
+        raise NotFoundError(f"Patrol '{patrol_id}' was not found.")
+    reevaluate_patrol_rules(repo=repo, patrol_id=patrol_id, rule_config=req)
+    # Persist active rule config in patrol metadata for transparency
+    repo.upsert_patrol(
+        {
+            "id": existing.id,
+            "name": existing.name,
+            "mode": existing.mode,
+            "scenario_key": existing.scenario_key,
+            "source_label": existing.source_label,
+            "video_filename": existing.video_filename,
+            "video_sha256": None,
+            "video_url": existing.video_url,
+            "duration_sec": existing.duration_sec,
+            "frame_count": existing.frame_count,
+            "status": existing.status,
+            "summary": existing.summary,
+            "summary_source": existing.summary_source,
+            "notes": existing.notes,
+            "metadata": {**(existing.metadata or {}), "rule_config": req.model_dump()},
+        }
+    )
+    updated = repo.get_patrol_detail(patrol_id)
+    assert updated is not None
+    return updated
 
 
 @router.patch("/alerts/{alert_id}", response_model=AlertOut, tags=["alerts"])
